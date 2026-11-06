@@ -342,7 +342,14 @@ handling: **`aws/README.md`**. Deploy: `./aws/deploy.sh brief` or `./aws/deploy.
   Lambdas sit inside the always-free tier, and `MaximumRetryAttempts=0` is set by `deploy.sh` —
   AWS defaults to 2, which once turned one tick into nine Gemini calls.
 - **Likeliest silent failure: the GitHub PAT expiring.** Fine-grained, Contents read/write on this
-  repo only. Nothing warns you.
+  repo only. Nothing warns you. **It happened:** the first PAT took GitHub's 30-day default and
+  died 2026-10-24; both feeds 401'd for 11 days until 2026-11-05, so keyless users lost the AI
+  Brief/News tabs (26h stale cutoff) and then the FRED components (10-day cutoff). **Current PAT
+  expires 2027-02-04** — renew before then. Both Lambdas share it; swap it with
+  `GITHUB_TOKEN=… ./aws/rotate_token.sh`, not `deploy.sh` (which wants every key). The repo is
+  public, so a token without write access still *reads* fine — the script tests the write.
+  **CloudWatch alarms now email on failure** (`aws/alarms.sh`, 2026-11-05): brief 2 failed runs
+  in 24h, FRED 3.
 - **Verify a report before trusting it:** `python3 aws/brief-feed/check_report.py <file>` and
   `python3 aws/brief-feed/check_doc.py <id>`. Local test without keys:
   `python3 .github/brief-feed/mock_server.py &` then the CLI with `*_API_BASE` overrides.

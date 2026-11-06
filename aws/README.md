@@ -206,8 +206,16 @@ aws logs tail /aws/lambda/aurum-brief-feed --follow
 
 ## Watch
 
-- **The PAT expiry.** This is the likeliest silent failure. Set a calendar reminder.
-- **CloudWatch alarm on Errors** — not set up by `deploy.sh`, because a couple of failures a day
-  would be normal while the Gemini quota is unproven. Worth adding once the baseline is known.
+- **The PAT expiry.** This is the likeliest silent failure, and it happened: the first token took
+  GitHub's 30-day default and both feeds failed every run from 2026-10-24 to 2026-11-05. The
+  current one expires **2027-02-04**. Swap it with
+  `GITHUB_TOKEN=github_pat_... ./aws/rotate_token.sh` — it checks the token can *write* first
+  (the repo is public, so a read-only token reads fine), keeps the other env vars, and forces a
+  run of each feed.
+- **CloudWatch alarms on Errors** — `ALERT_EMAIL=... ./aws/alarms.sh` (set up 2026-11-05). One
+  SNS topic, `aurum-feed-alerts`, and an alarm per feed: brief at 2 failed runs in 24h, FRED at
+  3. A Gemini outage fails a run only when no Deep Research report applies (otherwise the report
+  publishes alone), so one failure is noise and two in a day is not. Each alarm also emails on
+  recovery, up to 24h after the fix while the old failures age out of the window.
 - The GitHub workflow still exists with `workflow_dispatch` only. If Lambda is ever down, running
   it by hand publishes exactly the same thing.
