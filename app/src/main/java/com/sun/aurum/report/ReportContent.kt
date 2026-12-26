@@ -43,7 +43,7 @@ sealed class Block {
 }
 
 /**
- * Turns a finished daily fetch into the ordered contents of the PDF the 9 AM notification hands the
+ * Turns a finished daily fetch into the ordered contents of the PDF the daily notification hands the
  * user. Mirrors what the app itself shows for gold — the Gold Index tab (spot conditions, component
  * breakdown, history, Forward Signal), the AI Brief tab and the News tab — so the PDF is the report,
  * not a summary of it. Sections that need a key the user hasn't added degrade to a one-line note
@@ -120,9 +120,9 @@ object GoldReportContent {
         addNews(blocks, gold, hasGeminiKey)
 
         blocks += Block.Footnote(
-            "Generated on-device by Aurum88 Protocol from your own data keys. Market data via Yahoo " +
-            "Finance and FRED; central-bank demand via the World Gold Council feed; AI sections are " +
-            "model-generated and may be inaccurate or delayed. Informational only — not financial advice."
+            "Generated on your device by Aurum88 Protocol. Market data via Yahoo Finance and FRED; " +
+            "central-bank demand via the World Gold Council feed; AI sections are model-generated " +
+            "and may be inaccurate or delayed. Informational only — not financial advice."
         )
         return blocks
     }
@@ -218,7 +218,7 @@ object GoldReportContent {
             value   = gold.geminiScore?.let { "$it / 100" } ?: "--",
             label   = signal,
             band    = bandOf(signal),
-            caption = "Gemini's read of the current gold tape.",
+            caption = "The outlook and the reasons behind it, written by AI. Its score can differ from the Forward Signal above.",
         )
         gold.geminiDescription?.takeIf { it.isNotBlank() }?.let { blocks += Block.Para(it) }
         gold.geminiYesterdayRecap?.takeIf { it.isNotBlank() }?.let {
