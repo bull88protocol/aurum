@@ -23,9 +23,12 @@ case "$FEED" in
     FUNCTION=${FUNCTION:-aurum-brief-feed}
     BUILDER=build_brief.py
     BRANCH=brief-data
-    # Three a day. The evening slot is 18:45 ET, after the Deep Research report is written
-    # (~18:20) — it was 17:17 and could only ever publish the RSS brief.
-    SCHEDULE=${SCHEDULE:-"cron(45 5,13,22 * * ? *)"}
+    # Three a day: 01:45, 09:45 and 18:45 ET in winter, an hour later in summer. Each daytime slot
+    # must fall after the desk brief it publishes (written about 9:10 and 18:15 ET) all year round.
+    # The old 5,13,22 UTC met that only in summer: from November 1 the evening run came at 17:45
+    # ET, before the brief existed, and published the headline-only version.
+    SCHEDULE=${SCHEDULE:-"cron(45 6,14,23 * * ? *)"}
+    EXTRA="$(dirname "${BASH_SOURCE[0]}")/brief-feed/gb.py"   # the calendar and the forward score
     : "${GEMINI_API_KEY:?set GEMINI_API_KEY in the environment}"
     ENV_VARS="GEMINI_API_KEY=${GEMINI_API_KEY},GITHUB_TOKEN=${GITHUB_TOKEN:-},GITHUB_REPO=${GITHUB_REPO:-bull88protocol/aurum},DEEP_RESEARCH_DOC_ID=${DEEP_RESEARCH_DOC_ID:-},DEEP_RESEARCH_FOLDER_ID=${DEEP_RESEARCH_FOLDER_ID:-}"
     ;;
@@ -60,7 +63,7 @@ trap 'rm -rf "$BUILD"' EXIT
 echo "==> packaging"
 # The generator is shared verbatim with the GitHub workflow — one brief, one prompt, one validator.
 cp "$HERE/lambda_function.py" "$ROOT/aws/brief-feed/github_publish.py" "$BUILD/"
-cp "$ROOT/.github/$FEED-feed/$BUILDER" "$BUILD/"
+cp "$ROOT/.github/$FEED-feed/$BUILDER" ${EXTRA:+"$EXTRA"} "$BUILD/"
 ( cd "$BUILD" && zip -q -r function.zip . )
 echo "    $(du -h "$BUILD/function.zip" | cut -f1) — stdlib only, nothing vendored"
 

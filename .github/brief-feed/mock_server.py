@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""A local stand-in for Yahoo and the Gemini API, so build_brief.py can be exercised without a key.
+"""A local stand-in for Yahoo, the FRED feed and the Gemini API, so build_brief.py runs without a key.
 
   python3 .github/brief-feed/mock_server.py &
   GEMINI_API_BASE=http://127.0.0.1:8731 YAHOO_API_BASE=http://127.0.0.1:8731 \
+    FRED_FEED_URL=http://127.0.0.1:8731/fred_daily.json \
     GEMINI_API_KEY=x python3 .github/brief-feed/build_brief.py --out /tmp/brief.json
 
 It asserts the two things that must never regress about how the real key is handled: it travels in
@@ -54,7 +55,15 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        now = int(time.time())
+        days = [now - 86400 * i for i in range(500, -1, -1)]
+        if "fred_daily.json" in self.path:
+            dates = [time.strftime("%Y-%m-%d", time.gmtime(t)) for t in days]
+            return self._json({"series": {s: {"dates": dates, "values": [v] * len(days)} for s, v in (("DGS2", 4.0), ("DFII10", 2.0))}})
         assert "finance/chart" in self.path, f"unexpected GET {self.path}"
+        if "interval=1d" in self.path:  # a steady decline: the computed call is BEARISH while BRIEF says BULLISH
+            return self._json({"chart": {"result": [{"meta": {"gmtoffset": -18000}, "timestamp": days,
+                                                     "indicators": {"quote": [{"close": [500 - i * .5 for i in range(len(days))]}]}}]}})
         self._json(QUOTE)
 
     def do_POST(self):
