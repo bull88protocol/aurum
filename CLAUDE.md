@@ -4,9 +4,9 @@ A bring-your-own-keys **gold-macro app**: a single 0–100 Gold Index (real yiel
 demand, inflation, technicals) + a forward signal, history chart, AI brief, news, and a **20 Days**
 tab (what real yields and the dollar did to gold over the last 20 trading days; it replaced the
 Dollar / DXY HMAI tab, see below). No backend; runs on-device. Since v2.5.0 the
-6 PM ET weekday report is delivered as a **PDF straight from the notification** — see `app/report/`.
+weekday evening report (6 PM ET, 8 PM from v2.10.0) is delivered as a **PDF straight from the notification** — see `app/report/`.
 
-> **Forward Signal v3 (2026-12-25, branch `feat/forward-signal-v3`, not released):** v2 was tested on 1976-2026 and
+> **Forward Signal v3 (2026-12-25, ships in v2.10.0):** v2 was tested on 1976-2026 and
 > replaced. Its main part, the *level* of real yields, points the wrong way before 2005, and in 2026 it never went below 66
 > while GLD fell a third. v3 = 0.55 price trend + 0.20 Fed cycle (DGS2 Δ) + 0.15 real-yield direction + 0.10 real-yield level;
 > BULLISH from 60, NEUTRAL from 45. The trend is read from the 50-day average price, so one sharp week hardly moves the score.
@@ -66,7 +66,12 @@ and show them **all** of it, most-actionable first, with a one-line status on th
 Do not improvise a list from git log — that section is the maintained answer. Verify anything
 time-sensitive (Play status, whether a build is stale) before repeating it.
 
-## ▶ Release status — v2.9.2 is live, nothing is in review
+## ▶ Release status — v2.9.2 is live, v2.10.0 is built and waits for upload
+**v2.10.0 / versionCode 20 is built, signed with the upload key and tested on a virtual phone (2026-12-25); it is not uploaded.**
+Start with **`release-2.10/RELEASE_NOTES.md`**: the checksum, the upload steps, the Play text, and what was and wasn't checked. It
+carries Forward Signal v3, the report at 8 PM ET, no report on exchange holidays, and a fix for reports lost when the app was
+opened right after the send time. Don't rebuild before uploading, or replace the checksum in the notes.
+
 **v2.9.2 / versionCode 19 went live on 2026-09-28**, the day it was submitted (the public Play page showed
 2.9.2, updated Sep 28, when checked on 2026-12-25). AAB
 `08724d7bffbb1081e1dd72adc765caf7bbdfdaa4cdf50e9a5ce1251c791f9ece`. It carries one fix: the AI
@@ -74,23 +79,24 @@ Brief and News tabs took every downward drag as a pull-to-refresh, so you could 
 up. Verified on a Pixel 11 before submitting, both directions.
 
 **v2.9.1 / versionCode 18** (released the same day) had that scroll bug in it, and **v2.9.0 /
-versionCode 17** came before it. 17, 18 and 19 are all claimed: the next release is 20.
+versionCode 17** came before it. 17, 18 and 19 are all claimed. 20 is v2.10.0.
 
 This app's review times, since it keeps coming up: 2.9.2 and 2.9.1 same day, 2.9.0 next day, 2.6.0 next day.
 Fast is normal here, never guaranteed.
 
 ### ▶ Pick up here (2026-12-25)
 
-The forward signal, the desk brief and the feed were reworked on branch `feat/forward-signal-v3` (pushed, not merged).
+The forward signal, the desk brief and the feed were reworked on branch `feat/forward-signal-v3`, merged into
+`master` on 2026-12-25.
 
 | Piece | State |
 |---|---|
 | Desk brief: engine 2.4 and new instructions | live since the December 25 evening edition; the first forecast with the 50-day trend comes from the December 28 close |
 | Feed: holiday calendar, computed score, winter schedule | **deployed 2026-12-25**; a test run published that evening's desk brief |
 | Central-bank data for Q3 2026 (321.2 t) | on `master` since 2026-12-25; installed apps pick it up within a week |
-| App: Forward Signal v3, holiday calendar | on the branch and tested, **not released**; the forward card was checked on an emulator (Android 9), not on a real phone |
+| App: v2.10.0 with Forward Signal v3, holiday calendar, report at 8 PM ET | **built and signed, not uploaded**; checked on virtual phones (Android 9 and 16), not on a real phone |
 
-**1. Release the app** (open item 0). Until then installed apps show the old Forward Signal, about 67 and NEUTRAL, next to a brief
+**1. Upload the app** (open item 0). Until then installed apps show the old Forward Signal, about 67 and NEUTRAL, next to a brief
 that says BEARISH, and they still send a report on exchange holidays (the next one is January 1).
 
 **2. Check the feed after its first scheduled evening run,** December 26. **Good** is `analysis_source: deep-research` after about
@@ -111,12 +117,9 @@ that step comes from the 50-day trend, not from the market.
 The maintained answer to "what is pending". Ordered by what actually matters. Keep it current —
 when an item is done, delete it rather than leaving it ticked.
 
-0. **Release Forward Signal v3** as the next app version (versionCode 20). Before building: look at the forward card on a real
-   phone, decide the report time (item 2), and retake the screenshot that shows the forward card (item 9).
-2. **The daily PDF misses the deep analysis.** The app's report worker fires at 18:00 ET, the
-   evening desk brief is written ~18:15, the feed picks it up at 18:45 in winter and 19:45 in summer.
-   So the PDF carries the morning's analysis or none. A worker at 20:00 ET would catch it all year.
-   The time is compiled into the app, so decide it with the next release.
+0. **Upload v2.10.0 / versionCode 20.** Built and signed; steps and Play text in `release-2.10/RELEASE_NOTES.md`. Internal testing
+   first, one look at the forward card on a real phone, then promote. It moves the report to 8 PM ET, so the PDF carries the brief
+   written that evening. Until it is live, the PDF carries the morning's analysis or none.
 3. **Watch Play vitals for v2.9.0**, live since 2026-09-25, and the two releases of 2026-09-28. Two reasons it is worth a look
    rather than a glance: it restructured `refresh()` into parallel market and brief jobs, and
    refresh is exactly what v2.7.0 was fixing; and 2.7.0, 2.8.0-skipped and 2.9.0 landed close
@@ -140,8 +143,8 @@ when an item is done, delete it rather than leaving it ticked.
    handling v2.6.0 fixed, so it wants a device to test on rather than a quick edit.
 8c. **Grade the forward signal, not the news.** The brief logs one forecast per session and prints its track record. Judge v3
    when 20 separate one-month windows have been graded (about August 2028), or sooner if it does worse than the normal odds.
-9. **Store polish — consciously skipped 2026-09-04, not forgotten.** No screenshot shows the PDF
-   report; `store/screenshots/02_*.png` still pictures the v1 forward card (stale since 2.2); the
+9. **Store polish — consciously skipped 2026-09-04, not forgotten.** Six new pictures from v2.10.0 are in
+   `store/screenshots/` (2026-12-25), but Play still shows the four from June, with three tabs and the v1 forward card; the
    live full description was never confirmed against `store/STORE_LISTING.md`; the Play R8
    recommendation card was never read (the build already runs R8 full mode, so it is almost
    certainly generic). All store-side, no release needed, can land any time.
@@ -179,6 +182,8 @@ when an item is done, delete it rather than leaving it ticked.
   on the AI Brief and News tabs was eating upward scrolls, because `SwipeRefreshLayout` asks its
   direct child — a `FrameLayout` there — whether the content can scroll up, and a FrameLayout never
   can. Pre-existing; 2.9.1's three new sections made the tab long enough to expose it.
+  **v2.10.0 / versionCode 20** — **built and signed 2026-12-25, not uploaded.** Forward Signal v3, the report at 8 PM ET
+  instead of 6, exchange holidays skipped, and a due report no longer lost when the app is opened. `release-2.10/RELEASE_NOTES.md`.
   **v2.8.0 / versionCode 16** — **SKIPPED**, superseded by v2.9.0. Do not upload 16. Its AAB was
   built and all three gates were met (including the on-device pass on a Pixel 11, 2026-09-24);
   it was dropped because v2.9.0 is a strict superset and also fixes the retired-model bug 2.8.0
@@ -228,8 +233,7 @@ when an item is done, delete it rather than leaving it ticked.
   release dashboard raised three recommendations, two of which are real and are the reason v2.6.0
   exists — see `release-2.5/NEXT_RELEASE_PLAN.md`. See also `release-2.5/RELEASE_NOTES.md` and
   `store/PLAY_STORE_v2.5.0.md` §6.
-  **Still open from this release:** no store screenshot shows the PDF report, and
-  `store/screenshots/02_*.png` still pictures the v1 forward card (stale since 2.2).
+  **Still open from this release:** no picture on Play shows the PDF report (one is ready, see open item 9).
 - **iOS** — parked for now (Apple App Store). Architecture + phased plan in **`ios/APPLE_RELEASE_PLAN.md`**.
   Decision: **Kotlin Multiplatform shared core + native SwiftUI**. Needs a Mac (Xcode is macOS-only).
   **Phase 1 code is on `master`** (rode the v2.1.0 merge): `:shared` KMP module with **the entire
@@ -271,7 +275,7 @@ when an item is done, delete it rather than leaving it ticked.
 ## Build / test the shared module
 ```bash
 ./gradlew :shared:assembleDebug          # build the KMP android artifact
-./gradlew :app:testDebugUnitTest         # 103 tests (still run from :app for now)
+./gradlew :app:testDebugUnitTest         # 105 tests (still run from :app for now)
 ```
 
 ## Branch model
@@ -286,7 +290,7 @@ when an item is done, delete it rather than leaving it ticked.
 ```bash
 source /home/sun/option_android/android_env.sh   # this Linux box only
 ./gradlew :app:assembleDebug                      # debug build
-./gradlew :app:testDebugUnitTest                  # 103 tests (Gold Index 22 + drivers 12 + FRED feed 6 + brief feed 11 + brief JSON 9 + brief merge 10 + report 18 + schedule 9 + calendar 4 + research dumps 2)
+./gradlew :app:testDebugUnitTest                  # 105 tests (Gold Index 22 + drivers 12 + FRED feed 6 + brief feed 11 + brief JSON 9 + brief merge 10 + report 18 + schedule 11 + calendar 4 + research dumps 2)
 ./gradlew :app:bundleRelease                       # signed Play AAB (needs keystore.properties)
 ```
 
@@ -300,7 +304,8 @@ everything else does. Useful adb recipes, all non-destructive:
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 # skip the biometric gate: BiometricAuth reads a plain long from shared_prefs/biometric_session.xml
 adb shell run-as com.sun.aurum.debug sh -c 'cat shared_prefs/biometric_session.xml'
-# force-run the daily worker (job id rotates on each launch — REPLACE policy; re-read it every time)
+# force-run the daily worker (re-read the job id every time). From v2.10.0 a run between 6 and 8 PM ET on a trading day
+# sends nothing and queues itself for 8 PM (isEarly)
 adb shell dumpsys jobscheduler | grep -oE "JOB #[^ ]+ com.sun.aurum.debug[^ ]*"
 adb shell cmd jobscheduler run -f com.sun.aurum.debug <jobId>
 adb shell dumpsys notification --noredact | grep -A6 "pkg=com.sun.aurum.debug"
@@ -423,8 +428,8 @@ Feature-branch job (`api-37`); do not start it while a release is in review.
 ## Key docs
 - `ios/APPLE_RELEASE_PLAN.md` · `ios/APP_STORE_SUBMISSION_CHECKLIST.md` · `ios/MAC_SETUP.md`
 - `release-2.0/RESUME.md` (v2.0 handoff) · `release-2.0/CHANGELOG.md` · `release-2.0/NEXT_RELEASE_PLAN.md`
-- `release-2.9/RELEASE_NOTES.md` (hosted AI brief, code complete) ·
-  `release-2.8/RELEASE_NOTES.md` (next release, built) · `release-2.7/RELEASE_NOTES.md` (live) · `release-2.6/RELEASE_NOTES.md`
+- `release-2.10/RELEASE_NOTES.md` (next release: built, not uploaded) · `release-2.9/RELEASE_NOTES.md` (live) ·
+  `release-2.8/RELEASE_NOTES.md` (skipped) · `release-2.7/RELEASE_NOTES.md` · `release-2.6/RELEASE_NOTES.md`
 - `research/FORWARD_V3_2026-12-25.md` (Forward Signal v3 and the desk brief: tests, results, limits)
 - `research/DRIVERS_20D_2026-09-16.md` (20 Days tab: why it is a nowcast, the shipped spec, parity)
 - `api-37/API_37_UPGRADE_PLAN.md` (next forced Android work — AGP 9 / Gradle 9 / Kotlin 2)

@@ -178,7 +178,7 @@ authenticated as you, so no credential leaves Google and the AWS side is untouch
     Gemini (~16:00 ET)  ->  gold_report_<date>
     Apps Script (~16:30 ET)  ->  copies newest into the inbox doc
     Lambda (17:17 ET)  ->  reads the inbox doc, merges, publishes
-    App report (18:00 ET)  ->  reads the merged feed
+    App report (18:00 ET, 20:00 from app v2.10.0)  ->  reads the merged feed
 
 **The inbox doc id never changes.** That is what the script buys: drop a new `gold_report_<date>`
 into the folder each day and nothing downstream is touched — no doc id to update, no redeploy.
@@ -204,7 +204,7 @@ and wrong by Monday evening, and the session label says so exactly where an age 
 approximates it.
 
 **Timing.** Deep Research at ~16:00 ET → the doc → the 17:17 ET feed run merges and publishes →
-the 6 PM ET report reads the merged feed. The 01:17 and 09:17 runs will reuse the same report
+the app's evening report reads the merged feed. The 01:17 and 09:17 runs will reuse the same report
 while it still covers the current session, then fall back on their own.
 
 ## Cost
