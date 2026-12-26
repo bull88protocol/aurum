@@ -1,5 +1,7 @@
 package com.sun.aurum.model
 
+import kotlin.math.roundToInt
+
 // ── Raw market data ──────────────────────────────────────────────────────────
 
 data class Candle(
@@ -44,8 +46,8 @@ data class GeminiResult(
     val lastSessionLabel: String = "", // e.g. "March 17" — the last closed trading session
     val nextSessionLabel: String = "", // e.g. "March 18" — the next/upcoming trading session
     val goldCentralBankScore: Int? = null,
-    // The three deep sections. Only a Deep Research brief fills these; the RSS brief leaves them
-    // empty and the tab simply omits them. See aws/brief-feed/deep_research_prompt.txt.
+    // The three deep sections. Only the desk brief fills these; the RSS brief leaves them empty and
+    // the tab simply omits them. See aws/README.md, "Where the analysis comes from".
     val why: String = "",           // the causal argument — why the drivers are where they are
     val consensus: String = "",     // what the market believes, and whether it is right
     val falsifiers: List<String> = emptyList(),   // what would break the call, labelled
@@ -142,6 +144,14 @@ fun SymbolState.withBrief(
     briefFromFeed        = fromFeed && brief != null,
 )
 
+/**
+ * The brief with the app's own computed outlook as its signal and score, so the AI Brief tab can't
+ * contradict the Gold tab. Unchanged when there is no outlook (less than 12 months of prices).
+ */
+fun GeminiResult.withOutlook(report: GoldIndexReport?): GeminiResult =
+    if (report?.forwardOutlook == null) this
+    else copy(signal = report.forwardLabel, score = report.forwardScore.roundToInt())
+
 // ── Gold Index ────────────────────────────────────────────────────────────
 
 /** One quarter of WGC central-bank net gold purchases (tonnes), from the hosted feed. */
@@ -177,11 +187,18 @@ data class GoldIndexReport(
     val components: List<GoldComponentScore>,
     val historicalScores: List<DailyIndexPoint>,
     val timestamp: Long,
-    // Forward Signal (3-6M outlook) — delta-based, macro-weighted
+    // Forward Signal (3-6M outlook): price trend, Fed cycle, real yields
     val forwardScore: Float = 50f,
     val forwardLabel: String = "NEUTRAL",
     val forwardComponents: List<GoldComponentScore> = emptyList(),
+    val forwardOutlook: ForwardOutlook? = null,   // null without 12 months of prices
 )
+
+/** The forward score as odds: the chance that GLD closes higher in 63 trading days, and the 80% range for that close. */
+data class ForwardOutlook(val upPct: Int, val low: Double, val high: Double) {
+    val text: String get() = "Next 3 months: $upPct% chance of a higher GLD price. " +
+        "Likely range \$${low.roundToInt()}-\$${high.roundToInt()} (right 8 times in 10)."
+}
 
 // ── 20-Day Drivers ───────────────────────────────────────────────────────────
 

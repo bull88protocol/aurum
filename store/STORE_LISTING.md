@@ -52,8 +52,9 @@ Trading and investing involve substantial risk of loss.
 ## Required Play assets
 - [x] **App icon** 512×512 — `store/ic_play_512.png`
 - [x] **Feature graphic** 1024×500 — `store/feature_graphic_1024x500.png`
-- [x] **Phone screenshots** ×4 (1080×2160, ≤2:1) — `store/screenshots/`:
-      01 Gold hero, 02 five-component + forward signal, 04 AI brief, 05 news.
+- [x] **Phone screenshots** ×6 (1080×2160, ≤2:1) — `store/screenshots/`, retaken from v2.10.0 on 2026-12-25:
+      01 Gold hero, 02 five-component + forward signal, 03 20 Days, 04 AI brief, 05 news, 06 report notification.
+      Play still shows the four from June until these are uploaded.
 - [x] **Privacy Policy** — live at https://www.cointranscend.com/privacy-policy-aurum88-protocol/
 
 ## Data safety form (answers)

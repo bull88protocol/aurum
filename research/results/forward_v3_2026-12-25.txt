@@ -1,0 +1,107 @@
+score from 1976-08-31 to 2026-12-24, 12643 days; newest 35.0 BEARISH
+
+1. RANK CORRELATION of each score with the later return (monthly samples)
+next     score 1976-1984 1985-1994 1995-2004 2005-2012 2013-2019 2020-2026 1976-2004 2005-2026
+ 20d        v2     -0.15     -0.00     -0.03     +0.07     +0.15     +0.18     -0.07     +0.13
+ 20d        v3     +0.27     +0.03     +0.09     +0.08     -0.03     +0.26     +0.16     +0.15
+ 20d trend_fed     +0.24     +0.05     +0.16     +0.07     -0.06     +0.28     +0.17     +0.14
+ 20d     trend     +0.24     -0.05     +0.16     +0.02     -0.09     +0.21     +0.17     +0.10
+ 20d       fed     +0.07     +0.11     +0.06     +0.17     -0.04     +0.23     +0.05     +0.14
+ 20d direction     +0.34     +0.03     -0.07     -0.05     -0.01     +0.04     +0.16     +0.03
+ 20d     level     -0.18     -0.02     -0.11     +0.10     +0.23     +0.15     -0.12     +0.16
+ 63d        v2     -0.24     +0.14     -0.14     +0.22     +0.25     +0.30     -0.11     +0.30
+ 63d        v3     +0.32     +0.08     +0.19     +0.06     +0.01     +0.35     +0.23     +0.24
+ 63d trend_fed     +0.33     +0.03     +0.27     +0.06     -0.03     +0.36     +0.25     +0.22
+ 63d     trend     +0.33     -0.01     +0.31     -0.03     -0.06     +0.26     +0.25     +0.15
+ 63d       fed     +0.10     +0.06     +0.05     +0.14     -0.03     +0.29     +0.09     +0.16
+ 63d direction     +0.33     +0.09     +0.00     -0.23     -0.00     +0.03     +0.16     -0.02
+ 63d     level     -0.30     -0.01     -0.32     +0.26     +0.30     +0.30     -0.24     +0.35
+126d        v2     -0.27     +0.23     -0.19     +0.28     +0.39     +0.51     -0.12     +0.43
+126d        v3     +0.37     +0.24     +0.25     -0.07     +0.04     +0.31     +0.33     +0.24
+126d trend_fed     +0.36     +0.14     +0.36     -0.05     +0.02     +0.29     +0.34     +0.23
+126d     trend     +0.41     +0.13     +0.38     -0.16     -0.04     +0.20     +0.36     +0.14
+126d       fed     +0.08     +0.07     +0.11     +0.05     +0.09     +0.23     +0.05     +0.16
+126d direction     +0.35     +0.21     +0.00     -0.41     -0.01     -0.05     +0.21     -0.11
+126d     level     -0.33     -0.07     -0.42     +0.37     +0.39     +0.51     -0.31     +0.49
+
+2. WEIGHTS: 58% of 1,500 random weightings of the four parts are positive at 63 and 126 days in both halves
+
+3. UNCERTAINTY: 95% intervals, block bootstrap
+next     years  samples                   v3          v3 minus v2
+ 63d 1976-2004      339 +0.23 [+0.09, +0.38] +0.34 [+0.11, +0.61]
+ 63d 2005-2026      261 +0.24 [+0.05, +0.39] -0.06 [-0.29, +0.07]
+ 63d 1976-2026      600 +0.21 [+0.10, +0.33] +0.15 [-0.02, +0.33]
+126d 1976-2004      339 +0.33 [+0.14, +0.54] +0.45 [+0.15, +0.81]
+126d 2005-2026      258 +0.24 [+0.01, +0.47] -0.19 [-0.48, +0.02]
+126d 1976-2026      597 +0.27 [+0.12, +0.43] +0.17 [-0.07, +0.41]
+
+4. LABELS: share of days, then mean return / share of rises over 63 and 126 days
+score     years BEARISH days  BEARISH 63d  BEARISH 126d NEUTRAL days  NEUTRAL 63d NEUTRAL 126d BULLISH days  BULLISH 63d  BULLISH 126d
+   v3 1976-2004          18% -1.44% / 33%  -2.14% / 29%          59% +1.80% / 51% +2.04% / 52%          23% +3.58% / 58% +10.55% / 65%
+   v3 2005-2026          24% +1.20% / 56%  +2.07% / 58%          47% +1.88% / 59% +5.64% / 67%          29% +5.63% / 71%  +9.43% / 76%
+   v3 1976-2026          21% -0.11% / 45%  -0.04% / 44%          54% +1.83% / 54% +3.40% / 58%          26% +4.59% / 65% +10.00% / 71%
+   v2 1976-2004          12% +6.74% / 57% +11.92% / 62%          78% +1.07% / 48% +2.47% / 51%          10% -0.13% / 46%  -0.90% / 39%
+   v2 2005-2026          35% -0.16% / 47%  -0.32% / 46%          44% +3.33% / 65% +7.15% / 77%          21% +6.78% / 80% +14.34% / 84%
+   v2 1976-2026          22% +1.97% / 50%  +3.47% / 51%          63% +1.75% / 54% +3.89% / 59%          15% +4.12% / 67%  +8.27% / 66%
+
+5. NORMAL ODDS: how often gold was higher later, %
+next 1973-2026 1973-2004 2005-2026
+  1d      51.6      50.4      53.3
+  5d      52.9      51.3      55.1
+ 20d      51.4      48.6      55.4
+ 63d      53.8      48.2      62.0
+
+    odds constants for 5 days, fitted on all years: (0.082, 0.087); the engine has (0.082, 0.087)
+    odds constants for 20 days, fitted on all years: (0.051, 0.109); the engine has (0.051, 0.109)
+    odds constants for 63 days, fitted on all years: (0.148, 0.168); the engine has (0.148, 0.168)
+
+6. ODDS, walk-forward since 1985: squared-error improvement on the running base rate
+next    all 1985-2004 2005-2026   2026
+  5d +0.17%    +0.13%    +0.20% +1.41%
+ 20d +0.12%    -0.49%    +0.68% +0.03%
+ 63d +1.08%    +0.59%    +1.54% -4.77%
+
+7. RANGES: how often the close landed inside
+next 50% range 80% range 1976-1984 1985-1994 1995-2004 2005-2012 2013-2019 2020-2026 2026
+  1d       51%       80%       80%       82%       80%       79%       80%       79%  80%
+  5d       50%       80%       82%       82%       79%       79%       80%       78%  79%
+ 20d       50%       80%       79%       82%       81%       81%       77%       79%  81%
+ 63d       51%       81%       77%       84%       83%       82%       79%       77%  81%
+
+8. NEXT SESSION: share of rises
+                                                   state   1975-2004  2005-2015  2016-2026
+dip in an uptrend (above the 200-day average, RSI2 < 40) 56% of 1270 57% of 584 57% of 628
+              spike in a downtrend (below it, RSI2 > 85)  41% of 464 50% of 135 47% of 114
+
+9. 2026: v3 labels {'BULLISH': 90, 'NEUTRAL': 81, 'BEARISH': 76} ; changes: Jan 2 BULLISH (GLD 398.28); May 13 NEUTRAL (GLD 430.50); Sep 2 BEARISH (GLD 402.78); Sep 4 NEUTRAL (GLD 406.77); Sep 11 BEARISH (GLD 398.77)
+   highest close 495.90 on Jan 29, when v3 was 62 and v2 72
+   v2 since its release on July 3: 59 days with a known 63-day result, BULLISH (70+) on 100% of them; mean result -8.9%, 20% higher. v3 on those days: {'NEUTRAL': 46, 'BEARISH': 13}
+   v3 against the past 5 days' return in 2026: +0.17; mean daily change 0.4 points
+
+10. GOLD INDEX AT 70+ (HOT): share of rises over the next 63 days since 2005
+v3 label   HOT days  other days
+     any 44% of 729 65% of 4718
+ BULLISH 60% of 333 74% of 1271
+ NEUTRAL 26% of 341 64% of 2218
+ BEARISH  56% of 55 56% of 1229
+    all days 62%; HOT days sampled monthly 35-53%, by starting day; mean return +0.8% after HOT, +3.1% after other days, difference -2.3 points [-5.6, +1.2]
+
+11. DAYS AVERAGED for the trend: 63-day IC (mean of 21 sampling days), label changes a year, daily change, IC with the past 5 days
+ closes 1976-1984 1985-1994 1995-2004 2005-2012 2013-2019 2020-2026 1976-2026 changes daily past 5d
+      1     +0.36     -0.01     +0.08     +0.03     -0.00     +0.30     +0.19      14  0.95   +0.26
+     10     +0.37     +0.00     +0.10     +0.05     +0.01     +0.32     +0.20       9  0.54   +0.12
+     20     +0.37     +0.02     +0.11     +0.06     +0.02     +0.33     +0.21       8  0.50   +0.09
+     50     +0.38     +0.09     +0.14     +0.04     +0.03     +0.34     +0.22       7  0.48   +0.08
+    100     +0.34     +0.21     +0.11     +0.03     +0.01     +0.33     +0.21       8  0.47   +0.08
+
+    50 closes against the last close
+next     years  samples            50 closes gain over the last close
+ 20d 1976-2004      339 +0.16 [+0.07, +0.27]     +0.05 [+0.02, +0.10]
+ 20d 2005-2026      263 +0.15 [+0.01, +0.24]     +0.04 [+0.01, +0.10]
+ 20d 1976-2026      602 +0.15 [+0.07, +0.23]     +0.05 [+0.02, +0.08]
+ 63d 1976-2004      339 +0.23 [+0.10, +0.39]     +0.05 [+0.02, +0.10]
+ 63d 2005-2026      261 +0.24 [+0.05, +0.39]     +0.02 [-0.02, +0.08]
+ 63d 1976-2026      600 +0.21 [+0.10, +0.33]     +0.03 [+0.01, +0.07]
+126d 1976-2004      339 +0.33 [+0.13, +0.53]     +0.03 [-0.01, +0.10]
+126d 2005-2026      258 +0.24 [+0.01, +0.48]     -0.01 [-0.03, +0.06]
+126d 1976-2026      597 +0.27 [+0.12, +0.43]     +0.02 [-0.00, +0.07]

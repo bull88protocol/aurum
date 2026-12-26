@@ -5,7 +5,7 @@ hatches with no schedules.
 
 | | function | schedule (UTC) | publishes to |
 |---|---|---|---|
-| AI brief | `aurum-brief-feed` | 05:45 / 13:45 / 22:45 daily | `brief-data` |
+| AI brief | `aurum-brief-feed` | 06:45 / 14:45 / 23:45 daily | `brief-data` |
 | FRED | `aurum-fred-feed` | 12:25 / 20:25 / 21:25 / 22:25 / 23:25 weekdays | `fred-data` |
 
     ./aws/deploy.sh brief
@@ -70,7 +70,7 @@ export GITHUB_TOKEN=github_pat_...
 Idempotent — run it again for a code change or to move the schedule
 (`SCHEDULE="cron(17 * * * ? *)" ./aws/deploy.sh brief`).
 
-Then test, bypassing the 50-minute guard:
+Then test, bypassing the 400-minute guard:
 
 ```bash
 aws lambda invoke --function-name aurum-brief-feed \
@@ -83,10 +83,10 @@ git fetch origin brief-data && git show FETCH_HEAD:brief_daily.json | python3 -m
 Every run does the same three things in this order, and the order matters.
 
 1. **RSS** — three Google News queries, ~190 deduped headlines. Free, no key.
-2. **Look for a Deep Research report** — today's, or the newest that still covers the current
+2. **Look for the desk brief** — today's, or the newest that still covers the current
    session. Done *before* the Gemini call so a Gemini outage has something to fall back on.
-3. **Gemini** — picks five headlines by index and writes their summaries, and writes the
-   analysis when no report applies.
+3. **Gemini** — picks five headlines by index and writes their summaries. When no desk brief
+   applies it also writes the analysis, explaining a signal and score that `gb.py` has computed.
 
 That yields three outcomes, and `analysis_source` in the published feed always says which:
 
@@ -103,7 +103,39 @@ News `<description>` was checked as a substitute and is just the headline and pu
 so the summaries are simply omitted. The shipped app renders an empty summary as an empty view,
 so this needs no release.
 
-## Optional: feeding in the Deep Research report
+## Where the analysis comes from
+
+**The desk brief.** A Claude scheduled task writes `Gold Brief <date>` to a link-shared Drive folder at about 9:10 AM
+and 6:15 PM ET, every day. Code (`brief-feed/gb.py`) makes its numbers, tables and forecast; the writer explains them.
+The feed takes the newest brief in the folder (`DEEP_RESEARCH_FOLDER_ID`) as long as its `lsl` is the last closed session.
+The code still says "deep research", after the Gemini reports the task replaced.
+
+**Its inputs.** The task's shell can't reach the data sites, so the writer copies every page by hand, about 300 numbers on a
+weekday evening, and now and then mistypes one. `gb.py` therefore checks each page against itself, the stored values and a
+second source, asks for a second look at anything odd, and starts every check again from the stored data, so a corrected page
+replaces the mistyped one. In a replay of two months of runs with 1,097 random typing slips, 31 got through (198 of 1,098 with
+the checks before December 26). Nearly all of those were 1-3 bp on the newest yield or a few cents on the live price, and
+every corrected page gave exactly the right result.
+
+**The score.** The feed packages the same `gb.py`. When no desk brief applies, it computes the signal and score from
+Yahoo's GLD history and the FRED feed, and Gemini may not change them. It can be a point off the brief's, which has
+Treasury's yields a day earlier. If the inputs are missing or stale, Gemini chooses the score, as it did before.
+
+**The schedule is in UTC and the task is in ET,** so each slot has to fall after the brief in both summer and winter:
+01:45 / 09:45 / 18:45 ET in winter, one hour later in summer.
+
+**When you change `gb.py`:**
+
+1. Run `python3 aws/brief-feed/test_gb.py` and `python3 .github/brief-feed/test_build_brief.py`.
+2. Deploy the feed.
+3. Store the new file and its md5 in the brief's own database (`gbr_config/engine`). The task runs that copy, not this one.
+4. If the score's formula changed, change `GoldIndexEngine.kt` with it. The app, the brief and the feed must agree. Also add a dated
+   fact about it to `gbr_state/last`, or the next brief will explain the step in the score as market news.
+
+**The task's instructions aren't in this repo,** because they hold the address and key of a private price service and the
+repo is public.
+
+## Older ways to feed in a report
 
 Set `DEEP_RESEARCH_DOC_ID` and the day's Deep Research report supplies the **analysis** while the
 RSS pass keeps supplying the **headlines**.
@@ -146,7 +178,7 @@ authenticated as you, so no credential leaves Google and the AWS side is untouch
     Gemini (~16:00 ET)  ->  gold_report_<date>
     Apps Script (~16:30 ET)  ->  copies newest into the inbox doc
     Lambda (17:17 ET)  ->  reads the inbox doc, merges, publishes
-    App report (18:00 ET)  ->  reads the merged feed
+    App report (18:00 ET, 20:00 from app v2.10.0)  ->  reads the merged feed
 
 **The inbox doc id never changes.** That is what the script buys: drop a new `gold_report_<date>`
 into the folder each day and nothing downstream is touched — no doc id to update, no redeploy.
@@ -172,7 +204,7 @@ and wrong by Monday evening, and the session label says so exactly where an age 
 approximates it.
 
 **Timing.** Deep Research at ~16:00 ET → the doc → the 17:17 ET feed run merges and publishes →
-the 6 PM ET report reads the merged feed. The 01:17 and 09:17 runs will reuse the same report
+the app's evening report reads the merged feed. The 01:17 and 09:17 runs will reuse the same report
 while it still covers the current session, then fall back on their own.
 
 ## Cost
@@ -206,8 +238,16 @@ aws logs tail /aws/lambda/aurum-brief-feed --follow
 
 ## Watch
 
-- **The PAT expiry.** This is the likeliest silent failure. Set a calendar reminder.
-- **CloudWatch alarm on Errors** — not set up by `deploy.sh`, because a couple of failures a day
-  would be normal while the Gemini quota is unproven. Worth adding once the baseline is known.
+- **The PAT expiry.** This is the likeliest silent failure, and it happened: the first token took
+  GitHub's 30-day default and both feeds failed every run from 2026-10-24 to 2026-11-05. The
+  current one expires **2027-02-04**. Swap it with
+  `GITHUB_TOKEN=github_pat_... ./aws/rotate_token.sh` — it checks the token can *write* first
+  (the repo is public, so a read-only token reads fine), keeps the other env vars, and forces a
+  run of each feed.
+- **CloudWatch alarms on Errors** — `ALERT_EMAIL=... ./aws/alarms.sh` (set up 2026-11-05). One
+  SNS topic, `aurum-feed-alerts`, and an alarm per feed: brief at 2 failed runs in 24h, FRED at
+  3. A Gemini outage fails a run only when no Deep Research report applies (otherwise the report
+  publishes alone), so one failure is noise and two in a day is not. Each alarm also emails on
+  recovery, up to 24h after the fix while the old failures age out of the window.
 - The GitHub workflow still exists with `workflow_dispatch` only. If Lambda is ever down, running
   it by hand publishes exactly the same thing.

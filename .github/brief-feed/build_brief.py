@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Builds brief_daily.json, the hosted AI gold brief the app reads on the AI Brief and News tabs.
 
-Run by .github/workflows/brief-feed.yml with the maintainer's Gemini key (repository secret
-GEMINI_API_KEY). Asks gemini-2.5-flash, grounded with Google Search, for the same gold brief
-GeminiClient.kt asks for with a user's own key, and publishes the *parsed* result.
+Run three times a day by the aurum-brief-feed Lambda (aws/brief-feed/), or by hand through
+.github/workflows/brief-feed.yml. The analysis comes from the day's desk brief when one covers the
+last closed session; otherwise Gemini writes it from the headlines, explaining a signal and score
+that code has computed (see [engine_call]). Publishes the *parsed* result.
 
 Publishing the parsed result rather than the raw model response is deliberate: the app deserializes
 a fixed schema it already knows (GeminiCache's field names), so this script and GeminiClient.kt can
@@ -36,6 +37,11 @@ import urllib.parse
 import urllib.request
 from zoneinfo import ZoneInfo
 
+# The desk brief's engine: the exchange calendar and the forward score. In the Lambda package it
+# sits next to this file, in a checkout two directories away.
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "aws", "brief-feed"))
+import gb
+
 # Tried in order, because the two failure modes pull in opposite directions:
 #
 #   * a PINNED id eventually gets retired and answers 404 forever. gemini-2.5-flash did exactly
@@ -50,6 +56,7 @@ from zoneinfo import ZoneInfo
 MODELS = ("gemini-3.6-flash", "gemini-flash-latest")
 GEMINI_BASE = os.environ.get("GEMINI_API_BASE", "https://generativelanguage.googleapis.com")
 YAHOO_BASE = os.environ.get("YAHOO_API_BASE", "https://query1.finance.yahoo.com")
+FRED_FEED = os.environ.get("FRED_FEED_URL", "https://raw.githubusercontent.com/bull88protocol/aurum/fred-data/fred_daily.json")
 SYMBOL = "GLD"
 ET = ZoneInfo("America/New_York")
 
@@ -82,7 +89,8 @@ NEWS_PICK = 5          # how many it must return
 # the 480-minute gap between scheduled runs, so it never blocks a real one.
 MIN_AGE_MINUTES = 400
 
-# Optional: a Google Doc holding the day's Deep Research report (aws/brief-feed/deep_research_prompt.txt).
+# Optional: a Google Doc holding the day's desk brief, called a Deep Research report throughout this file
+# after the Gemini reports it replaced (aws/README.md, "Where the analysis comes from").
 # Set DEEP_RESEARCH_DOC_ID and the doc's JSON block supplies the ANALYSIS — signal, score and the
 # three prose fields — while the RSS pass keeps supplying the headlines. It is a merge rather than
 # a replacement because the app's News tab and the PDF's news section both read brief.news, and a
@@ -113,23 +121,17 @@ class BriefError(Exception):
 # ── Trading sessions ──────────────────────────────────────────────────────────
 # Mirrors GeminiClient.getTradingSessionDates: the brief always covers the last closed session
 # and the next open one, so it reads the same whether it came from here or from a user's key.
+# Holidays matter: skipping only weekends made every run from December 25 to 28, 2026 look for a
+# December 25 session that never traded, and reject the brief that rightly covered December 24.
+
+def last_session(now_et):
+    today = now_et.date()
+    return today if gb.is_session(today) and now_et.hour >= 16 else gb.shift(today, -1)
+
 
 def session_dates(now_et):
-    weekday = now_et.weekday() < 5                    # Mon..Fri
-    closed_for_today = (not weekday) or now_et.hour >= 16   # equities close 4 PM ET
-
-    last = now_et.date()
-    if closed_for_today:
-        while last.weekday() >= 5:                    # weekend: back up to Friday
-            last -= dt.timedelta(days=1)
-    else:
-        last -= dt.timedelta(days=1)
-        while last.weekday() >= 5:
-            last -= dt.timedelta(days=1)
-
-    nxt = last + dt.timedelta(days=1)
-    while nxt.weekday() >= 5:
-        nxt += dt.timedelta(days=1)
+    last = last_session(now_et)
+    nxt = gb.shift(last, 1)
 
     short = "%B %-d"
     long_ = "%A, %B %-d, %Y"
@@ -191,6 +193,48 @@ def facts_block(q):
         f"vs previous close ${q['previousClose']:,.2f})\n"
         f"    regular session: high ${q['high']:,.2f} · low ${q['low']:,.2f}\n"
     )
+
+
+# ── The score ────────────────────────────────────────────────────────────────
+
+def engine_call(last):
+    """{sig, score, basis} for the session dated [last], or None if the data can't be read.
+
+    The app's Forward Signal, from the same code as the desk brief. It is used when no desk brief
+    applies. The model used to pick the number itself in that case, and from November 1 to December
+    25, 2026 it published BULLISH 12 times, always on days when the desk brief said BEARISH or NEUTRAL.
+    """
+    last = last.isoformat()
+    try:
+        url = f"{YAHOO_BASE}/v8/finance/chart/{SYMBOL}?interval=1d&range=2y"
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "aurum-brief-feed/1"}), timeout=30) as resp:
+            chart = json.load(resp)["chart"]["result"][0]
+        with urllib.request.urlopen(FRED_FEED, timeout=30) as resp:
+            series = json.load(resp)["series"]
+        offset = chart["meta"].get("gmtoffset", -18000)
+        days = [(dt.datetime(1970, 1, 1) + dt.timedelta(seconds=t + offset)).date().isoformat() for t in chart["timestamp"]]
+        bars = [(d, c) for d, c in zip(days, chart["indicators"]["quote"][0]["close"]) if c and d <= last]
+        yields = [[(d, v) for d, v in zip(series[s]["dates"], series[s]["values"]) if d <= last] for s in ("DGS2", "DFII10")]
+        oldest_ok = (dt.date.fromisoformat(last) - dt.timedelta(days=10)).isoformat()   # as in the app
+        if bars[-1][0] != last or len(bars) < 253 or len(yields[1]) < 127 or min(y[-1][0] for y in yields) < oldest_ok:
+            print("engine: price or yield history is short or stale — no computed score")
+            return None
+        parts = gb.parts([c for _, c in bars], *[[v for _, v in y] for y in yields])
+    except (urllib.error.URLError, TimeoutError, OSError, KeyError, IndexError, TypeError, ValueError) as e:
+        print(f"engine: no computed score ({type(e).__name__})")
+        return None
+    score = round(gb.total(parts))
+    print(f"engine: {gb.label(score)} {score}/100 for {last}")
+    return {"sig": gb.label(score), "score": score,
+            "basis": "; ".join(f"{name.lower()} {s:.0f}/100 ({detail})" for name, _, s, detail in parts)}
+
+
+def call_block(call):
+    if not call:
+        return ""
+    return (f"\nTHE DESK'S CALL (computed from tested rules, final): {call['sig']}, {call['score']}/100, the outlook for the next one to three\n"
+            f"months. It rests on: {call['basis']}.\n"
+            f"Return exactly this signal and score. Explain them; do not argue for a different call.\n")
 
 
 # ── News ─────────────────────────────────────────────────────────────────────
@@ -259,11 +303,11 @@ def headlines_block(articles):
 # app parses this script's OUTPUT, not the model's, so drift costs quality, never correctness. The
 # JSON keys below are the contract: change them here and in GeminiClient.parseResponse together.
 
-def build_prompt(last_long, next_long, facts, headlines):
+def build_prompt(last_long, next_long, facts, headlines, call=None):
     return f"""You are a senior precious-metals analyst writing a daily gold brief.
 Last closed trading session: {last_long}.
 Next trading session: {next_long}.
-{facts}
+{facts}{call_block(call)}
 {headlines}
 
 Write the brief from the VERIFIED MARKET DATA and the headlines above. You have no web access —
@@ -717,7 +761,8 @@ def build_feed(key, now_utc=None):
               or os.environ.get("DEEP_RESEARCH_DOC_ID", "").strip())
     dr = fetch_deep_research(doc_id, now_utc, last_short)
 
-    prompt = build_prompt(last_long, next_long, facts_block(quote), headlines_block(articles))
+    call = engine_call(last_session(now_et))   # a desk brief replaces it, unless the overlay is rejected below
+    prompt = build_prompt(last_long, next_long, facts_block(quote), headlines_block(articles), call)
     try:
         raw_response, model = generate(prompt, key)
     except BriefError as e:
@@ -744,6 +789,8 @@ def build_feed(key, now_utc=None):
         raise BriefError("Gemini returned no parseable JSON object")
 
     brief = to_brief(parsed, last_short, next_short, articles)
+    if call:
+        brief.update(sig=call["sig"], score=call["score"])
 
     # Overlay. The report was already looked up above, before the Gemini call; anything wrong
     # with it was logged there and leaves the RSS brief untouched.

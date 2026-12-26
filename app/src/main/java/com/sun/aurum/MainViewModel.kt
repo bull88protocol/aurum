@@ -84,7 +84,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val hasFredKey: Boolean   get() = prefs.fredApiKey.isNotBlank()
 
     init {
-        // Load cached data instantly (e.g. from the 6 PM background fetch). Keep only current
+        // Load cached data instantly (e.g. from the evening background fetch). Keep only current
         // symbols: a cache written before the Dollar tab was retired still holds DX-Y.NYB, and a
         // leftover entry would be marked loading by refresh() and never cleared, an endless spinner.
         repo.loadCache()?.filterKeys { it in SYMBOLS }?.let { _states.value = _states.value + it }
@@ -178,7 +178,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (fast != null) applyBrief(symbol, fast, stillLoading = ownKeyToCome)
                     if (ownKeyToCome) {
                         market?.join()   // anchor the prompt to the freshly fetched quote
-                        repo.refreshBriefWithOwnKey(symbol, prefs.geminiApiKey, _states.value[symbol]?.quote)
+                        repo.refreshBriefWithOwnKey(symbol, prefs.geminiApiKey, _states.value[symbol])
                             ?.let { applyBrief(symbol, it, stillLoading = false) }
                     }
                 }
@@ -205,7 +205,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Builds the same PDF the 9 AM notification hands over, from whatever the app is currently
+     * Builds the same PDF the daily notification hands over, from whatever the app is currently
      * showing. Returns null when there is no gold data to report on yet.
      */
     suspend fun buildReportPdf(): File? = withContext(Dispatchers.IO) {

@@ -16,7 +16,7 @@ import java.io.File
 
 /**
  * Paints the daily report ([GoldReportContent]) onto an A4 PDF using only `android.graphics` — no
- * new dependency, no WebView, and safe to run from the 9 AM WorkManager job with no Activity alive.
+ * new dependency, no WebView, and safe to run from the daily WorkManager job with no Activity alive.
  *
  * The file lands in `getExternalFilesDir("reports")`, which [file_paths.xml] already exposes through
  * the app's FileProvider, so the notification can hand it straight to a PDF viewer.

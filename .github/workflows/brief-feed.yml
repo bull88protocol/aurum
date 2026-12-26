@@ -55,7 +55,9 @@ jobs:
       - uses: actions/checkout@v7
         if: steps.key.outputs.configured == 'true'
         with:
-          sparse-checkout: .github/brief-feed
+          sparse-checkout: |
+            .github/brief-feed
+            aws/brief-feed
           fetch-depth: 1
 
       - name: Read the currently published brief

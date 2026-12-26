@@ -17,8 +17,7 @@ import kotlin.math.sqrt
  * DFII10) in research/DRIVERS_20D_2026-09-16.md: Spearman +0.51 with gold's return over the SAME 20
  * days, positive in every era, but +0.06 with the NEXT 20 days and -0.01 with the next 3 months.
  * It explains the month just gone and does not forecast. The outlook stays the Forward Signal,
- * which reads the same DFII10 as a LEVEL (high = bullish over 3-6M), so the two can colour the same
- * yield in opposite directions. Each is right on its own horizon.
+ * which is led by price trend, so the two can point in opposite directions.
  *
  * Each leg is the 20-observation change on the series' own spine, divided by the sample std of its
  * last 252 such changes (at least 126), and mapped to -100 * clamp(z / 2, -1, 1): rising yields or

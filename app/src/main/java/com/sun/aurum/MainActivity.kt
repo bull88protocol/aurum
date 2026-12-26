@@ -179,7 +179,7 @@ class MainActivity : AppCompatActivity() {
             R.id.action_clear_cache -> {
                 androidx.appcompat.app.AlertDialog.Builder(this)
                     .setTitle("Clear Cache")
-                    .setMessage("Delete all cached data and fetch everything fresh, including new Gemini analysis?")
+                    .setMessage("Delete all cached data and fetch everything fresh, including the AI brief?")
                     .setPositiveButton("Clear & Refresh") { _, _ -> vm.clearCacheAndRefresh() }
                     .setNegativeButton("Cancel", null)
                     .show()
@@ -200,7 +200,7 @@ class MainActivity : AppCompatActivity() {
     // ── Daily report ────────────────────────────────────────────────────────────
 
     /**
-     * Builds and opens the same PDF the 9 AM notification delivers, from the data on screen. The
+     * Builds and opens the same PDF the daily notification delivers, from the data on screen. The
      * notification is the primary route; this is here for anyone who dismissed it, and it makes the
      * report reachable on demand rather than once a day.
      */

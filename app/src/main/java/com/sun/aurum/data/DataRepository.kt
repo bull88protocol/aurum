@@ -7,7 +7,6 @@ import com.sun.aurum.model.DriversReport
 import com.sun.aurum.model.FredObs
 import com.sun.aurum.model.GeminiResult
 import com.sun.aurum.model.GoldIndexReport
-import com.sun.aurum.model.QuoteData
 import com.sun.aurum.model.SymbolState
 import com.sun.aurum.network.BriefFeedClient
 import com.sun.aurum.network.CentralBankClient
@@ -136,14 +135,12 @@ class DataRepository(private val context: Context) {
                 if (!feedTried) { feed = fredFeedClient.fetch(); feedTried = true }
                 return feed?.get(id).orEmpty()
             }
-            fun fredSeries(id: String, years: Int, limit: Int = 1000): List<FredObs> =
-                fred.fetchSeries(id, fredKey, startDate = yearsAgo(years), limit = limit)
-                    .ifEmpty { fromFeed(id) }
-            // DFII10 needs >= 5y so the forward signal's rolling 5y percentile has a full window
-            // (~250 obs/yr; the default fetch limit of 1000 would silently cap it at ~4y).
-            val realYield = fredSeries("DFII10", years = 6, limit = 2000)
-            val inflation = fredSeries("T10YIE", years = 3)
-            val dgs2 = fredSeries("DGS2", years = 3)
+            // Three years covers the longest window in use: a one-year chart of one-year percentiles.
+            fun fredSeries(id: String): List<FredObs> =
+                fred.fetchSeries(id, fredKey, startDate = yearsAgo(3)).ifEmpty { fromFeed(id) }
+            val realYield = fredSeries("DFII10")
+            val inflation = fredSeries("T10YIE")
+            val dgs2 = fredSeries("DGS2")
             val cbQuarterly = CentralBankClient.loadCached(context)
             val inputs = GoldIndexEngine.Inputs(
                 gldCandles        = candles,
@@ -215,14 +212,14 @@ class DataRepository(private val context: Context) {
     }
 
     /**
-     * The slow brief: one grounded Gemini call with the user's own key, anchored to [quote] so its
-     * numbers agree with what the app is showing. Null on a blank key or any failure — in which
+     * The slow brief: one grounded Gemini call with the user's own key, anchored to the quote and the
+     * outlook in [market] so it agrees with what the app is showing. Null on a blank key or any failure — in which
      * case whatever [loadBrief] already put on screen simply stays there.
      */
-    suspend fun refreshBriefWithOwnKey(symbol: String, geminiKey: String, quote: QuoteData?): Brief? =
+    suspend fun refreshBriefWithOwnKey(symbol: String, geminiKey: String, market: SymbolState?): Brief? =
         withContext(Dispatchers.IO) {
             if (geminiKey.isBlank()) return@withContext null
-            gemini.fetchAnalysisAndNews(symbol, geminiKey, quote)?.let { fresh ->
+            gemini.fetchAnalysisAndNews(symbol, geminiKey, market?.quote, market?.goldIndexReport)?.let { fresh ->
                 GeminiCache.save(context, symbol, fresh, GeminiCache.Origin.OWN_KEY)
                 Brief(fresh, fromFeed = false)
             }

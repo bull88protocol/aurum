@@ -27,6 +27,9 @@ object DataCache {
         return try {
             val file = File(context.filesDir, CACHE_FILE)
             if (!file.exists()) return null
+            // Saved before the last app update: its scores may come from an older formula.
+            val updated = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+            if (file.lastModified() < updated) return null
             val arr = JSONArray(file.readText())
             val map = mutableMapOf<String, SymbolState>()
             for (i in 0 until arr.length()) {
@@ -127,6 +130,9 @@ object DataCache {
         put("hist", JSONArray().also { a -> historicalScores.forEach { a.put(it.toJson()) } })
         put("fs", forwardScore); put("fl", forwardLabel)
         put("fcomp", JSONArray().also { a -> forwardComponents.forEach { a.put(it.toJson()) } })
+        forwardOutlook?.let {
+            put("fo", JSONObject().put("up", it.upPct).put("lo", it.low).put("hi", it.high))
+        }
     }
 
     private fun JSONObject.toGoldIndexReport() = GoldIndexReport(
@@ -138,6 +144,7 @@ object DataCache {
         forwardScore       = optDouble("fs", 50.0).toFloat(),
         forwardLabel       = optString("fl", "NEUTRAL"),
         forwardComponents  = if (has("fcomp")) getJSONArray("fcomp").let { a -> (0 until a.length()).map { a.getJSONObject(it).toGoldComponentScore() } } else emptyList(),
+        forwardOutlook     = optJSONObject("fo")?.let { ForwardOutlook(it.getInt("up"), it.getDouble("lo"), it.getDouble("hi")) },
     )
 
     private fun GoldComponentScore.toJson() = JSONObject().apply {

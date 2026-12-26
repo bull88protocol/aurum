@@ -1,5 +1,8 @@
 # Daily gold Deep Research prompt
 
+> **No longer used.** The day's brief is written by a Claude scheduled task, and code makes its numbers and forecast
+> (`aws/README.md`, "Where the analysis comes from"). This file is kept for what eight test runs of the Gemini prompt taught.
+
 For Google Gemini's **Deep Research** (the consumer Gemini app, on a Pro/Ultra plan), run once a
 day **before the evening report**. The app's report worker fires at 6 PM ET and the brief feed's
 last run of the day is 17:17 ET, so schedule this for **~16:00 ET** and it will be the freshest

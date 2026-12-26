@@ -95,7 +95,7 @@ class EngineHistoryDumpTest {
         gldDates.forEachIndexed { i, d -> monthEndIdx[d.substring(0, 7)] = i }
 
         File(outDir, "engine_forward_monthly.csv").bufferedWriter().use { w ->
-            w.appendLine("date,forward,fRealRate,fTrend,fFed,fRealRateAvail,fTrendAvail,fFedAvail")
+            w.appendLine("date,forward,fTrend,fFed,fRyDir,fRyLevel,upPct,low,high") // blank = unavailable
             for ((_, idx) in monthEndIdx) {
                 if (idx < 65) continue
                 val dateStr = gldDates[idx]
@@ -109,12 +109,11 @@ class EngineHistoryDumpTest {
                     GoldIndexEngine.Inputs(gldCandles = gldT, dxyCandles = dxyT, realYield = ryT,
                         inflation = infT, cbQuarterly = cbq, dgs2 = dgs2T)
                 )
-                val fc = rep.forwardComponents
-                fun s(n: Int) = fc.getOrNull(n)?.score?.toString() ?: ""
-                fun a(n: Int) = fc.getOrNull(n)?.available?.toString() ?: "false"
-                w.append(dateStr).append(',').append(rep.forwardScore.toString()).append(',')
-                w.append(s(0)).append(',').append(s(1)).append(',').append(s(2)).append(',')
-                w.appendLine("${a(0)},${a(1)},${a(2)}")
+                val o = rep.forwardOutlook
+                val cells = listOf(dateStr, rep.forwardScore) +
+                    rep.forwardComponents.map { if (it.available) it.score else "" } +
+                    listOf(o?.upPct ?: "", o?.low ?: "", o?.high ?: "")
+                w.appendLine(cells.joinToString(","))
             }
         }
         println("EngineHistoryDump: ${rows.size} spot rows, ${monthEndIdx.size} forward month-ends -> $outDir")

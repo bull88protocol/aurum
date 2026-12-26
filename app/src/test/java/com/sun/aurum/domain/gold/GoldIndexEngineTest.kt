@@ -226,8 +226,8 @@ class GoldIndexEngineTest {
         assertTrue("CB detail should show a live quarter (…-Qn), was '${cb.detail}'", cb.detail.contains("-Q"))
     }
 
-    // ── Forward Signal v2: real-rate regime + 12M trend + Fed cycle ─────────
-    // Weights 0.55/0.25/0.20; scorers are fixed anchor maps (see research/README.md for the
+    // ── Forward Signal v3: price trend + Fed cycle + real-yield direction and level ─────────
+    // Weights 0.55/0.20/0.15/0.10 on fixed anchor maps (research/FORWARD_V3_2026-12-25.md has the
     // backtest that set them). These tests pin the exact anchor arithmetic.
 
     private fun fwdInputs(
@@ -246,35 +246,23 @@ class GoldIndexEngineTest {
     private fun fwdComp(r: GoldIndexEngine.Inputs, name: String) =
         GoldIndexEngine.compute(r).forwardComponents.first { it.name == name }
 
-    @Test fun forward_realRate_fixed_anchors_when_history_shallow() {
-        val dates = dailyDates(100)
-        // < 504 obs -> fixed-anchor map only. 2.5% -> 86; 0.0% -> 32; clamps at 12/92.
-        assertEquals(86f, fwdComp(fwdInputs(ry = obs(dates) { 2.5 }), "Real-Rate Regime").score, 0.01f)
-        assertEquals(32f, fwdComp(fwdInputs(ry = obs(dates) { 0.0 }), "Real-Rate Regime").score, 0.01f)
-        assertEquals(12f, fwdComp(fwdInputs(ry = obs(dates) { -2.0 }), "Real-Rate Regime").score, 0.01f)
-        assertEquals(92f, fwdComp(fwdInputs(ry = obs(dates) { 3.5 }), "Real-Rate Regime").score, 0.01f)
-        // interpolation midpoint: 2.25% -> (74+86)/2 = 80
-        assertEquals(80f, fwdComp(fwdInputs(ry = obs(dates) { 2.25 }), "Real-Rate Regime").score, 0.01f)
+    @Test fun forward_priceTrend_averages_three_reads() {
+        // Flat: 12M return 0 -> 45, on the 200-day average -> 47, at the 1-year high -> 80.
+        assertEquals(172f / 3, fwdComp(fwdInputs(), "Price Trend").score, 0.01f)
+        // 100, then 50 closes at 80: -20% -> 20; 80 vs an average of 95 -> 12; -20% from the high -> 22.
+        val drop = fwdInputs(gldClose = { if (it >= 250) 80.0 else 100.0 })
+        assertEquals(18f, fwdComp(drop, "Price Trend").score, 0.01f)
+        assertEquals("BEARISH", fwdComp(drop, "Price Trend").label)
+        // It reads the 50-day average price, so one bad day hardly moves it.
+        assertTrue(fwdComp(fwdInputs(gldClose = { if (it == 299) 80.0 else 100.0 }), "Price Trend").score > 56f)
+        assertFalse(fwdComp(fwdInputs(nDays = 252), "Price Trend").available)
     }
 
-    @Test fun forward_realRate_blends_5y_percentile_with_deep_history() {
-        val dates = dailyDates(600)
-        // Flat at 2.5 for 600 obs: fixed=86; percentile of a flat series clamps to 5 -> 45.5.
-        assertEquals(45.5f, fwdComp(fwdInputs(ry = obs(dates) { 2.5 }), "Real-Rate Regime").score, 0.1f)
-        // Rising ramp ending at its high: fixed(3.0)=92, percentile clamps at 95 -> 93.5.
-        val ramp = obs(dates) { it * 3.0 / 599.0 }
-        assertEquals(93.5f, fwdComp(fwdInputs(ry = ramp), "Real-Rate Regime").score, 0.1f)
-    }
-
-    @Test fun forward_trend12M_uses_roc252_anchors() {
-        // closes[size-253] = 100, last = 130 -> ROC +30% -> between (20,70) and (35,82): 78.
-        val up = fwdInputs(gldClose = { i -> if (i < 47) 100.0 else 100.0 + (i - 47) * (30.0 / 252.0) })
-        assertEquals(78f, fwdComp(up, "12M Trend").score, 0.5f)
-        // flat -> ROC 0 -> anchor point 45
-        assertEquals(45f, fwdComp(fwdInputs(), "12M Trend").score, 0.01f)
-        // < 253 closes -> unavailable
-        val short = fwdInputs(nDays = 252)
-        assertFalse(fwdComp(short, "12M Trend").available)
+    @Test fun forward_priceTrend_ignores_highs_older_than_a_year() {
+        // A 200 spike 253 closes back is outside both the 252-close high and the 200-day average;
+        // it is not the 12M base either (closes[size-253] is one session later).
+        val oldSpike = fwdInputs(gldClose = { if (it == 46) 200.0 else 100.0 })
+        assertEquals(172f / 3, fwdComp(oldSpike, "Price Trend").score, 0.01f)
     }
 
     @Test fun forward_fedCycle_scores_2y_delta() {
@@ -282,26 +270,69 @@ class GoldIndexEngineTest {
         // last - vals[size-63]: first 38 obs at 5.0, rest at 4.0 -> delta -1.0 -> 75 (easing).
         assertEquals(75f, fwdComp(fwdInputs(dgs2 = obs(dates) { if (it < 38) 5.0 else 4.0 }), "Fed Cycle (2Y)").score, 0.01f)
         assertEquals(35f, fwdComp(fwdInputs(dgs2 = obs(dates) { if (it < 38) 4.0 else 5.0 }), "Fed Cycle (2Y)").score, 0.01f)
-        // flat: the validated map is asymmetric around zero -> 55 (mild bullish tilt on hold)
+        // flat: the map is asymmetric around zero -> 55 (mild bullish tilt on hold)
         assertEquals(55f, fwdComp(fwdInputs(dgs2 = obs(dates) { 4.0 }), "Fed Cycle (2Y)").score, 0.01f)
+    }
+
+    @Test fun forward_realYield_direction_rising_is_bearish() {
+        val dates = dailyDates(200)
+        // last - vals[size-127]: 74 obs at the old level, so the base sits on its last one (index 73).
+        fun step(from: Double, to: Double) = fwdInputs(ry = obs(dates) { if (it < 74) from else to })
+        assertEquals(28f, fwdComp(step(2.00, 2.75), "Real-Yield Direction").score, 0.01f)
+        assertEquals(75f, fwdComp(step(2.75, 2.00), "Real-Yield Direction").score, 0.01f)
+        assertEquals(52f, fwdComp(step(2.00, 2.00), "Real-Yield Direction").score, 0.01f)
+        // 6 months of history is the minimum.
+        assertFalse(fwdComp(fwdInputs(ry = obs(dailyDates(126)) { 2.0 }), "Real-Yield Direction").available)
+    }
+
+    @Test fun forward_realYield_level_high_is_bullish() {
+        val dates = dailyDates(600)
+        fun level(v: Double) = fwdComp(fwdInputs(ry = obs(dates) { v }), "Real-Yield Level").score
+        assertEquals(86f, level(2.5), 0.01f)   // the same however long the history: no percentile any more
+        assertEquals(32f, level(0.0), 0.01f)
+        assertEquals(12f, level(-2.0), 0.01f)
+        assertEquals(92f, level(3.5), 0.01f)
+        assertEquals(80f, level(2.25), 0.01f)  // midpoint of 74 and 86
     }
 
     @Test fun forward_composite_weights_and_renormalization() {
         val dates = dailyDates(300)
-        val ry = obs(dates) { 2.25 }       // 80 (fixed-only)
-        val dgs2 = obs(dates) { 4.0 }      // 55 (flat -> asymmetric map)
-        // flat gold -> trend 45. All available: 0.55*80 + 0.25*45 + 0.20*55 = 66.25
+        val ry = obs(dates) { 2.25 }       // level 80, direction flat 52
+        val dgs2 = obs(dates) { 4.0 }      // 55
+        val trend = 172f / 3
         val full = GoldIndexEngine.compute(fwdInputs(ry = ry, dgs2 = dgs2))
-        assertEquals(3, full.forwardComponents.size)
-        assertEquals(66.25f, full.forwardScore, 0.05f)
-        // no DGS2 -> renormalize over 0.80: (0.55*80 + 0.25*45)/0.80 = 69.06
+        assertEquals(4, full.forwardComponents.size)
+        assertEquals(0.55f * trend + 0.20f * 55f + 0.15f * 52f + 0.10f * 80f, full.forwardScore, 0.05f)
+        // no DGS2 -> renormalize over 0.80
         val noFed = GoldIndexEngine.compute(fwdInputs(ry = ry))
-        assertEquals(69.06f, noFed.forwardScore, 0.05f)
-        // no FRED at all -> trend-only (45), both FRED components flagged keyRequired
+        assertEquals((0.55f * trend + 0.15f * 52f + 0.10f * 80f) / 0.80f, noFed.forwardScore, 0.05f)
+        // no FRED at all -> trend only, and the three yield components say why
         val noFred = GoldIndexEngine.compute(fwdInputs())
-        assertEquals(45f, noFred.forwardScore, 0.05f)
-        assertTrue(noFred.forwardComponents.first { it.name == "Real-Rate Regime" }.keyRequired)
-        assertTrue(noFred.forwardComponents.first { it.name == "Fed Cycle (2Y)" }.keyRequired)
+        assertEquals(trend, noFred.forwardScore, 0.05f)
+        assertEquals(3, noFred.forwardComponents.count { !it.available && it.keyRequired })
+    }
+
+    @Test fun forward_label_follows_the_whole_number_on_screen() {
+        assertEquals("BULLISH", GoldIndexEngine.toForwardLabel(59.6f))   // shown as 60
+        assertEquals("NEUTRAL", GoldIndexEngine.toForwardLabel(59.4f))
+        assertEquals("NEUTRAL", GoldIndexEngine.toForwardLabel(44.6f))   // shown as 45
+        assertEquals("BEARISH", GoldIndexEngine.toForwardLabel(44.4f))
+    }
+
+    @Test fun forward_outlook_turns_the_score_into_odds_and_a_range() {
+        // Alternating +1% / -1% log returns: every return squared is 0.0001, so both volatility reads
+        // are exactly 1% a day and sigma over 63 days is sqrt(63)%. Ends on a -1% day at 100.
+        val e = Math.exp(0.01)
+        val r = GoldIndexEngine.compute(fwdInputs(gldClose = { if (it % 2 == 0) 100.0 * e else 100.0 }))
+        val o = r.forwardOutlook!!
+        val logit = 0.148 + 0.168 * (r.forwardScore - 50.0) / 10.0
+        val sigma = Math.sqrt(63.0) * 0.01
+        assertEquals(Math.round(100 / (1 + Math.exp(-logit))).toInt(), o.upPct)
+        assertEquals(100 * Math.exp(0.625 * logit * sigma - 1.25 * sigma), o.low, 1e-6)
+        assertEquals(100 * Math.exp(0.625 * logit * sigma + 1.25 * sigma), o.high, 1e-6)
+        assertTrue(o.text, o.text.contains("${o.upPct}% chance of a higher GLD price"))
+        // No odds without a year of prices.
+        assertNull(GoldIndexEngine.compute(fwdInputs(nDays = 252)).forwardOutlook)
     }
 
     // ── P1-2: "needs a key" is flagged distinctly from a data/network failure ──

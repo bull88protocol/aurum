@@ -1,5 +1,10 @@
 # Gold Index validation & Forward Signal v2 — research log (2026-07-03)
 
+> **Forward Signal v3 (2026-12-25): `FORWARD_V3_2026-12-25.md`.** The v2 signal described below has been replaced.
+> Tested on 1976-2026, its main part (the level of real yields) pointed the wrong way before 2005, and it stayed BULLISH
+> through most of the 2026 fall. v3 is led by price trend and is stated as odds and a price range. The Gold Index is
+> unchanged. The same document covers the desk brief and its engine. Scripts: `scripts/forward-v3-2026-12/`.
+
 > **Follow-up audit (2026-07-10): `VALIDATION_2026-07-10.md`** — an independent re-derivation of
 > every number below against fresh LBMA fixes (plus the live 2026 top/−24% crash episode and a
 > spot×forward joint-conditioning study). Outcome: all claims reproduced, no changes to the
@@ -84,7 +89,7 @@ High real yields → strong forward gold is the standout: restrictive-peak prici
 ahead) + washed-out positioning. It is the **opposite orientation** of the spot RY component —
 correct for *conditions*, backwards for *outlook*.
 
-## Forward Signal v2 (implemented in `GoldIndexEngine` 2026-07)
+## Forward Signal v2 (in `GoldIndexEngine` from 2026-07 to 2026-12, replaced by v3)
 
 `0.55 × Real-Rate Regime + 0.25 × 12M Trend + 0.20 × Fed Cycle`, availability-renormalized.
 
@@ -140,6 +145,9 @@ have said 29/BEARISH, **v2 says 76/BULLISH** (real rates 2.25% = 95th 5y pctile 
    both were out of scope here (COT untested; annual-derived CB momentum is degenerate).
 
 ## Reproduce
+
+The engine now computes v3, so its dump no longer holds v2's columns. To reproduce the v2 numbers, run these from commit
+`c139026`.
 
 ```bash
 cd research

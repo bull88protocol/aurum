@@ -333,6 +333,54 @@ def forward_series_v2(d: dict) -> pd.DataFrame:
     return df
 
 
+VS_200D_ANCHORS = [(-15.0, 12.0), (-7.0, 28.0), (0.0, 47.0), (5.0, 60.0), (12.0, 75.0), (20.0, 85.0)]
+VS_HIGH_ANCHORS = [(-30.0, 10.0), (-20.0, 22.0), (-10.0, 42.0), (-5.0, 58.0), (-1.0, 74.0), (0.0, 80.0)]
+RY_DIRECTION_ANCHORS = [(-1.5, 90.0), (-0.75, 75.0), (-0.2, 58.0), (0.2, 46.0), (0.75, 28.0), (1.5, 12.0)]
+
+
+def forward_series_v3(d: dict) -> pd.DataFrame:
+    """Daily Forward Signal v3 on the GLD date spine, mirroring computeForwardSignal (2026-12):
+    0.55 Price Trend (the 50-day average price against a year ago, the 200-day average and the 252-close high)
+    + 0.20 Fed Cycle (DGS2 63-obs delta) + 0.15 Real-Yield Direction (DFII10 126-obs change)
+    + 0.10 Real-Yield Level, availability-renormalized; then 63-day odds and the 80% range."""
+    ry, dgs2 = d["ry"], pd.read_csv(INPUTS / "dgs2.csv")
+    c = d["gld"]["close"]
+    avg = c.rolling(50).mean()
+    spine = d["gld"]["date"].to_numpy()
+
+    def anchored(x: pd.Series, anchors: list[tuple[float, float]]) -> np.ndarray:
+        xs, ys = zip(*anchors)
+        return np.where(x.isna(), np.nan, np.interp(x, xs, ys))
+
+    def on_spine(values: np.ndarray, dates: pd.Series) -> np.ndarray:
+        idx = np.searchsorted(dates.to_numpy(), spine, side="right") - 1
+        return np.where(idx >= 0, values[np.maximum(idx, 0)], np.nan)
+
+    y2, rv = dgs2["value"], ry["value"]
+    y2_delta = (y2 - y2.shift(62)).fillna(y2 - y2.iloc[0]).where(np.arange(len(y2)) >= 59)
+    df = pd.DataFrame({
+        "date": spine,
+        "f_trend": (anchored((avg / c.shift(252) - 1) * 100, TREND_ANCHORS)
+                    + anchored((avg / c.rolling(200).mean() - 1) * 100, VS_200D_ANCHORS)
+                    + anchored((avg / c.rolling(252).max() - 1) * 100, VS_HIGH_ANCHORS)) / 3,
+        "f_fed": on_spine(anchored(y2_delta, FED_ANCHORS), dgs2["date"]),
+        "f_ry_dir": on_spine(anchored(rv - rv.shift(126), RY_DIRECTION_ANCHORS), ry["date"]),
+        "f_ry_level": on_spine(anchored(rv.where(np.arange(len(rv)) >= 4), RY_REGIME_ANCHORS), ry["date"]),
+    })
+    parts = df[["f_trend", "f_fed", "f_ry_dir", "f_ry_level"]]
+    w = parts.notna() * np.array([0.55, 0.20, 0.15, 0.10])
+    df["forward"] = (parts.fillna(0) * w).sum(axis=1) / w.sum(axis=1)
+
+    logit = 0.148 + 0.168 * (df["forward"] - 50) / 10
+    r2 = np.log(c / c.shift(1)) ** 2
+    sigma = np.sqrt(63 * (r2.ewm(alpha=0.03, adjust=False).mean() + r2.rolling(252).mean()) / 2)
+    ok = df["f_trend"].notna()
+    df["up_pct"] = (100 / (1 + np.exp(-logit))).where(ok)
+    df["low"] = (c * np.exp((0.625 * logit - 1.25) * sigma)).where(ok)
+    df["high"] = (c * np.exp((0.625 * logit + 1.25) * sigma)).where(ok)
+    return df
+
+
 def forward_series_v1(d: dict) -> pd.DataFrame:
     """Daily forward signal v1 (AS SHIPPED BEFORE 2026-07, kept for the baseline evaluation) —
     mirrors the old computeForwardSignal. Deltas are computed on each series' own spine
@@ -428,17 +476,18 @@ def validate() -> None:
         print(f"  spot {col:9s} max|diff| = {diff.max():.6f}")
         assert diff.max() < 0.01, f"spot {col} drifted: {diff.max()}"
 
-    fwd = forward_series_v2(d)
+    fwd = forward_series_v3(d)
     engf = pd.read_csv(ENGINE / "engine_forward_monthly.csv")
     mf = pd.merge(engf, fwd, on="date", suffixes=("_e", "_p"))
     assert len(mf) == len(engf), f"forward row mismatch: {len(mf)} vs {len(engf)}"
     print(f"forward month-ends compared: {len(mf)}")
-    for ec, pc, avail in [("forward_e", "forward_p", None), ("fRealRate", "f_realrate", "fRealRateAvail"),
-                          ("fTrend", "f_trend", "fTrendAvail"), ("fFed", "f_fed", "fFedAvail")]:
-        rows = mf if avail is None else mf[mf[avail]]
-        diff = (rows[ec].astype(float) - rows[pc].astype(float)).abs()
-        print(f"  fwd  {ec:10s} max|diff| = {diff.max():.6f}  (n={len(rows)})")
-        assert diff.max() < 0.01, f"forward {ec} drifted: {diff.max()}"
+    for ec, pc, tol in [("forward_e", "forward_p", 0.01), ("fTrend", "f_trend", 0.01), ("fFed", "f_fed", 0.01),
+                        ("fRyDir", "f_ry_dir", 0.01), ("fRyLevel", "f_ry_level", 0.01),
+                        ("upPct", "up_pct", 0.51), ("low_e", "low_p", 0.01), ("high_e", "high_p", 0.01)]:
+        assert (mf[ec].isna() == mf[pc].isna()).all(), f"forward {ec}: availability differs"
+        diff = (mf[ec] - mf[pc]).abs()
+        print(f"  fwd  {ec:10s} max|diff| = {diff.max():.6f}  (n={diff.notna().sum()})")
+        assert diff.max() < tol, f"forward {ec} drifted: {diff.max()}"
 
     print("REPLICA VALIDATION: PASS")
 

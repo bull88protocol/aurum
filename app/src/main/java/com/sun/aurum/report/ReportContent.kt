@@ -43,7 +43,7 @@ sealed class Block {
 }
 
 /**
- * Turns a finished daily fetch into the ordered contents of the PDF the 9 AM notification hands the
+ * Turns a finished daily fetch into the ordered contents of the PDF the daily notification hands the
  * user. Mirrors what the app itself shows for gold — the Gold Index tab (spot conditions, component
  * breakdown, history, Forward Signal), the AI Brief tab and the News tab — so the PDF is the report,
  * not a summary of it. Sections that need a key the user hasn't added degrade to a one-line note
@@ -120,9 +120,9 @@ object GoldReportContent {
         addNews(blocks, gold, hasGeminiKey)
 
         blocks += Block.Footnote(
-            "Generated on-device by Aurum88 Protocol from your own data keys. Market data via Yahoo " +
-            "Finance and FRED; central-bank demand via the World Gold Council feed; AI sections are " +
-            "model-generated and may be inaccurate or delayed. Informational only — not financial advice."
+            "Generated on your device by Aurum88 Protocol. Market data via Yahoo Finance and FRED; " +
+            "central-bank demand via the World Gold Council feed; AI sections are model-generated " +
+            "and may be inaccurate or delayed. Informational only — not financial advice."
         )
         return blocks
     }
@@ -183,16 +183,17 @@ object GoldReportContent {
             value   = "${round(report.forwardScore)} / 100",
             label   = report.forwardLabel,
             band    = bandOf(report.forwardLabel),
-            caption = "Where the macro backdrop points over the next quarter or two: 0.55 real-rate " +
-                      "regime + 0.25 twelve-month trend + 0.20 Fed cycle. A different question from " +
-                      "today's conditions above — the two can disagree.",
+            caption = "Where gold's trend and the rate backdrop point over the next quarter or two: " +
+                      "0.55 price trend + 0.20 Fed cycle + 0.15 real-yield direction + 0.10 real-yield " +
+                      "level. A different question from today's conditions above — the two can disagree.",
         )
-        // research/VALIDATION_2026-07-10.md §5 — stretched spot conditions systematically degrade
-        // forward outcomes, so carry the app's caution chip into the PDF. Informational, never an
-        // override of the label.
+        report.forwardOutlook?.let { blocks += Block.Para(it.text) }
+        // Gold did worse than usual after HOT readings, whatever the forward label said
+        // (research/FORWARD_V3_2026-12-25.md §2), so the PDF carries the app's caution too. It
+        // informs; it never overrides the label.
         if (report.compositeScore >= 70f) {
             blocks += Block.Note(
-                "Conditions stretched: after HOT readings gold averaged −0.3% over 3M (47% up) vs +3.2% base.",
+                "Conditions stretched: since 2005, gold was higher three months after a HOT reading 44% of the time, against 62% for all days.",
                 Band.MID,
             )
         }
@@ -217,7 +218,7 @@ object GoldReportContent {
             value   = gold.geminiScore?.let { "$it / 100" } ?: "--",
             label   = signal,
             band    = bandOf(signal),
-            caption = "Gemini's read of the current gold tape.",
+            caption = "The outlook and the reasons behind it, written by AI. Its score can differ from the Forward Signal above.",
         )
         gold.geminiDescription?.takeIf { it.isNotBlank() }?.let { blocks += Block.Para(it) }
         gold.geminiYesterdayRecap?.takeIf { it.isNotBlank() }?.let {

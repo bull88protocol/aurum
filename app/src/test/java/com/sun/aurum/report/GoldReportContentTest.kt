@@ -1,6 +1,7 @@
 package com.sun.aurum.report
 
 import com.sun.aurum.model.DailyIndexPoint
+import com.sun.aurum.model.ForwardOutlook
 import com.sun.aurum.model.GoldComponentScore
 import com.sun.aurum.model.GoldIndexReport
 import com.sun.aurum.model.NewsItem
@@ -35,7 +36,7 @@ class GoldReportContentTest {
     private fun indexReport(
         composite: Float = 62f,
         components: List<GoldComponentScore> = listOf(component("Real Yields", 71f), component("USD", 55f)),
-        forwardComponents: List<GoldComponentScore> = listOf(component("Real-Rate Regime", 80f)),
+        forwardComponents: List<GoldComponentScore> = listOf(component("Price Trend", 80f)),
     ) = GoldIndexReport(
         compositeScore = composite,
         compositeLabel = if (composite >= 70f) "HOT" else "MIXED",
@@ -45,6 +46,7 @@ class GoldReportContentTest {
         forwardScore = 68f,
         forwardLabel = "BULLISH",
         forwardComponents = forwardComponents,
+        forwardOutlook = ForwardOutlook(upPct = 59, low = 281.6, high = 357.2),
     )
 
     private fun goldState(
@@ -126,7 +128,15 @@ class GoldReportContentTest {
     fun `index and forward components each become a meter`() {
         val blocks = build()
         val meters = blocks.filterIsInstance<Block.Meter>().map { it.name }
-        assertEquals(listOf("Real Yields", "USD", "Real-Rate Regime"), meters)
+        assertEquals(listOf("Real Yields", "USD", "Price Trend"), meters)
+    }
+
+    @Test
+    fun `forward section carries the 3-month odds and range`() {
+        val text = allText(build())
+        assertTrue(text, text.contains("59% chance of a higher GLD price. Likely range $282-$357"))
+        val without = goldState(report = indexReport().copy(forwardOutlook = null))
+        assertFalse(allText(build(without)).contains("chance of a higher GLD price"))
     }
 
     @Test
