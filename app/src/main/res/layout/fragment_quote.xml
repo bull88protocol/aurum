@@ -325,7 +325,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="3-6 Month Outlook · real-rate regime · 12M trend · Fed cycle"
+                        android:text="3-6 Month Outlook · price trend · Fed cycle · real yields"
                         android:textSize="11sp"
                         android:textColor="@color/text_secondary"
                         android:layout_marginBottom="6dp" />
@@ -335,7 +335,7 @@
                         android:id="@+id/tvForwardCaution"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="⚠ Conditions stretched: after HOT readings gold averaged −0.3% over 3M (47% up) vs +3.2% base."
+                        android:text="⚠ Conditions stretched: since 2005, gold was higher three months after a HOT reading 44% of the time, against 62% for all days."
                         android:textSize="11sp"
                         android:textColor="#FFA726"
                         android:layout_marginBottom="6dp"
@@ -348,6 +348,16 @@
                         android:layout_height="6dp"
                         android:max="100"
                         android:layout_marginBottom="10dp" />
+
+                    <!-- The score as 3-month odds and a price range -->
+                    <TextView
+                        android:id="@+id/tvForwardOutlook"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textSize="12sp"
+                        android:textColor="@color/text_primary"
+                        android:layout_marginBottom="8dp"
+                        android:visibility="gone" />
 
                     <LinearLayout
                         android:id="@+id/llForwardComponents"

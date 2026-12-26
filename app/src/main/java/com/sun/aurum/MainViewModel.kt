@@ -178,7 +178,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (fast != null) applyBrief(symbol, fast, stillLoading = ownKeyToCome)
                     if (ownKeyToCome) {
                         market?.join()   // anchor the prompt to the freshly fetched quote
-                        repo.refreshBriefWithOwnKey(symbol, prefs.geminiApiKey, _states.value[symbol]?.quote)
+                        repo.refreshBriefWithOwnKey(symbol, prefs.geminiApiKey, _states.value[symbol])
                             ?.let { applyBrief(symbol, it, stillLoading = false) }
                     }
                 }

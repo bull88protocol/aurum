@@ -1,8 +1,11 @@
 package com.sun.aurum.network
 
+import com.sun.aurum.domain.MarketCalendar
 import com.sun.aurum.model.GeminiResult
+import com.sun.aurum.model.GoldIndexReport
 import com.sun.aurum.model.NewsItem
 import com.sun.aurum.model.QuoteData
+import com.sun.aurum.model.withOutlook
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -11,8 +14,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.*
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 class GeminiClient {
 
@@ -90,12 +96,17 @@ class GeminiClient {
      * snippets say, which is how a brief ends up citing a "critical floor" ABOVE the current
      * price, or an intraday low above the close, or a % move that disagrees with the numbers
      * printed two inches higher in the same report.
+     *
+     * [report] carries the app's own outlook. The model explains that signal and score and may not
+     * choose its own: left to itself it called gold BULLISH on days the tested score was BEARISH.
      */
-    fun fetchAnalysisAndNews(symbol: String, apiKey: String, quote: QuoteData? = null): GeminiResult? {
+    fun fetchAnalysisAndNews(
+        symbol: String, apiKey: String, quote: QuoteData? = null, report: GoldIndexReport? = null,
+    ): GeminiResult? {
         if (apiKey.isBlank()) return null
 
         val (lastSession, nextSession) = getTradingSessionDates()
-        val prompt = buildPrompt(symbol, lastSession.longLabel, nextSession.longLabel, quote)
+        val prompt = buildPrompt(symbol, lastSession.longLabel, nextSession.longLabel, quote, report)
         val bodyJson = buildRequestBody(prompt)
 
         // A 404 (retired) or 503 (overloaded) falls through to the next model; anything else
@@ -117,53 +128,25 @@ class GeminiClient {
                     }
                 }
             } catch (e: Exception) { return null }
-            if (result != null) return result
+            if (result != null) return result.withOutlook(report)
         }
         return null
     }
 
-    /** Computes the last closed trading session and the next upcoming trading session in ET. */
+    /** The last closed trading session and the next one, holidays included (see [MarketCalendar]). */
     private fun getTradingSessionDates(): Pair<SessionDate, SessionDate> {
-        val nyZone = TimeZone.getTimeZone("America/New_York")
-        val now = Calendar.getInstance(nyZone)
-        val dow = now.get(Calendar.DAY_OF_WEEK)
-        val hour = now.get(Calendar.HOUR_OF_DAY)
-        val isWeekday = dow in Calendar.MONDAY..Calendar.FRIDAY
-        // Market closes at 4 PM ET; treat pre-market (< 9:30) as "today not yet open" — same logic
-        val marketClosedForToday = !isWeekday || hour >= 16
-
-        val lastCal = now.clone() as Calendar
-        if (marketClosedForToday) {
-            // If weekend, back up to most recent Friday
-            if (!isWeekday) {
-                while (lastCal.get(Calendar.DAY_OF_WEEK) !in Calendar.MONDAY..Calendar.FRIDAY)
-                    lastCal.add(Calendar.DAY_OF_YEAR, -1)
-            }
-            // If weekday after 4 PM: lastCal = today (already correct)
-        } else {
-            // Before 4 PM on a weekday: last session = previous trading day
-            lastCal.add(Calendar.DAY_OF_YEAR, -1)
-            while (lastCal.get(Calendar.DAY_OF_WEEK) !in Calendar.MONDAY..Calendar.FRIDAY)
-                lastCal.add(Calendar.DAY_OF_YEAR, -1)
+        fun labels(isoDate: String) = LocalDate.parse(isoDate).let {
+            SessionDate(it.format(DateTimeFormatter.ofPattern("MMMM d", Locale.US)),
+                        it.format(DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", Locale.US)))
         }
-
-        val nextCal = lastCal.clone() as Calendar
-        nextCal.add(Calendar.DAY_OF_YEAR, 1)
-        while (nextCal.get(Calendar.DAY_OF_WEEK) !in Calendar.MONDAY..Calendar.FRIDAY)
-            nextCal.add(Calendar.DAY_OF_YEAR, 1)
-
-        val shortFmt = SimpleDateFormat("MMMM d", Locale.US).apply { timeZone = nyZone }
-        val longFmt  = SimpleDateFormat("EEEE, MMMM d, yyyy", Locale.US).apply { timeZone = nyZone }
-        return Pair(
-            SessionDate(shortFmt.format(lastCal.time), longFmt.format(lastCal.time)),
-            SessionDate(shortFmt.format(nextCal.time), longFmt.format(nextCal.time)),
-        )
+        val (last, next) = MarketCalendar.sessionsAt(System.currentTimeMillis())
+        return labels(last) to labels(next)
     }
 
     private data class SessionDate(val shortLabel: String, val longLabel: String)
 
-    private fun buildPrompt(symbol: String, lastSession: String, nextSession: String, quote: QuoteData?): String =
-        if (symbol == "GLD") goldPrompt(lastSession, nextSession, marketFacts(symbol, quote))
+    private fun buildPrompt(symbol: String, lastSession: String, nextSession: String, quote: QuoteData?, report: GoldIndexReport?): String =
+        if (symbol == "GLD") goldPrompt(lastSession, nextSession, marketFacts(symbol, quote) + outlookFacts(report))
         else genericPrompt(symbol, lastSession, nextSession, marketFacts(symbol, quote))
 
     /**
@@ -181,6 +164,20 @@ class GeminiClient {
               $symbol — market state ${q.marketState}
                 price ${money(q.price)}  (change ${signed(q.change)} = ${signed(q.changePct)}% vs previous close ${money(q.previousClose)})
                 regular session:$openPart high ${money(q.high)} · low ${money(q.low)}
+            """.trimIndent()
+        )
+    }
+
+    /** The app's computed outlook as a prompt block, or nothing when there isn't one. */
+    private fun outlookFacts(report: GoldIndexReport?): String {
+        if (report?.forwardOutlook == null) return ""
+        val basis = report.forwardComponents.filter { it.available }
+            .joinToString("; ") { "${it.name} ${it.score.roundToInt()}/100 (${it.detail})" }
+        return "\n\n        " + blockIndent(
+            """
+            THE APP'S OUTLOOK (computed from tested rules, final): ${report.forwardLabel}, ${report.forwardScore.roundToInt()}/100, for the next 3-6 months.
+            It rests on: $basis.
+            Return exactly this signal and score. Explain them; do not argue for a different call.
             """.trimIndent()
         )
     }

@@ -76,6 +76,20 @@ class BriefMergeTest {
         assertTrue(SymbolState("GLD").carryingBriefFrom(loading).briefLoading)
     }
 
+    @Test fun withOutlook_replaces_the_models_own_call_with_the_apps() {
+        val report = GoldIndexReport(
+            compositeScore = 50f, compositeLabel = "NEUTRAL", components = emptyList(), historicalScores = emptyList(),
+            timestamp = 0L, forwardScore = 32.6f, forwardLabel = "BEARISH", forwardOutlook = ForwardOutlook(48, 284.0, 389.0),
+        )
+        val fixed = brief.withOutlook(report)
+        assertEquals("BEARISH", fixed.signal)
+        assertEquals(33, fixed.score)
+        assertEquals(brief.description, fixed.description)
+        // No outlook, no change: the app has nothing better to say than the model.
+        assertEquals(brief, brief.withOutlook(null))
+        assertEquals(brief, brief.withOutlook(report.copy(forwardOutlook = null)))
+    }
+
     @Test fun withBrief_carries_the_deep_sections() {
         val deep = brief.copy(
             why = "Because breakevens are anchored.",

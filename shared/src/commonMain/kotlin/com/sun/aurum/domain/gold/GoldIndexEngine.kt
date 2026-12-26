@@ -3,6 +3,7 @@ package com.sun.aurum.domain.gold
 import com.sun.aurum.model.Candle
 import com.sun.aurum.model.CbQuarter
 import com.sun.aurum.model.DailyIndexPoint
+import com.sun.aurum.model.ForwardOutlook
 import com.sun.aurum.model.FredObs
 import com.sun.aurum.model.GoldComponentScore
 import com.sun.aurum.model.GoldIndexReport
@@ -11,7 +12,10 @@ import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 object GoldIndexEngine {
 
@@ -33,7 +37,7 @@ object GoldIndexEngine {
     data class Inputs(
         val gldCandles: List<Candle>,
         val dxyCandles: List<Candle>,
-        val realYield: List<FredObs>,    // FRED DFII10 (fetch >= 5y: the forward signal ranks the level in a 5y window)
+        val realYield: List<FredObs>,    // FRED DFII10 (fetch >= 2y: 1y chart + 1y percentile window)
         val inflation: List<FredObs>,    // FRED T10YIE
         val centralBankScore: Int? = null,      // deprecated: ignored; CB now from the WGC series below
         val cbQuarterly: List<CbQuarter> = emptyList(),  // hosted WGC quarterly feed; empty → bundled annual
@@ -81,7 +85,7 @@ object GoldIndexEngine {
         val composite = if (wTotal > 0f) wSum / wTotal else 50f
 
         val historical = computeHistorical(inputs, minOf(candles.size - 1, 252))
-        val (fwdScore, fwdLabel, fwdComponents) = computeForwardSignal(inputs)
+        val forward = computeForwardSignal(inputs)
 
         return GoldIndexReport(
             compositeScore    = composite,
@@ -89,9 +93,10 @@ object GoldIndexEngine {
             components        = components,
             historicalScores  = historical,
             timestamp         = nowMs(),
-            forwardScore      = fwdScore,
-            forwardLabel      = fwdLabel,
-            forwardComponents = fwdComponents,
+            forwardScore      = forward.score,
+            forwardLabel      = toForwardLabel(forward.score),
+            forwardComponents = forward.components,
+            forwardOutlook    = forward.outlook,
         )
     }
 
@@ -294,59 +299,73 @@ object GoldIndexEngine {
         )
     }
 
-    // ── Forward Signal v2 (3-6M outlook) — real-rate regime + trend + Fed cycle ──
+    // ── Forward Signal v3 (3-6M outlook): price trend, Fed cycle, real yields ──
     //
-    // Rebuilt 2026-07 after a full backtest against real 2005-2026 history (see research/README.md
-    // for methodology, data and every number). The v1 delta-based signal (RY Δ 0.40 / USD Δ 0.30 /
-    // INF Δ 0.20 / ROC60 0.10) measured Spearman IC ≈ -0.05 vs forward 63-trading-day gold returns
-    // (monthly obs, 2005-2026) — its BEARISH months were followed by BETTER returns (+3.2%) than
-    // its BULLISH months (+2.7%). All three of its macro deltas were individually ~zero or
-    // wrong-signed as predictors.
-    //
-    // What did survive validation, era by era (2005-12 / 13-18 / 19-21 / 22-26 all positive):
-    //   * Real-yield LEVEL, oriented HIGH = bullish (IC +0.42 train AND test at 63d, +0.70 at
-    //     126d test): high real yields = restrictive peak → market prices future easing, and
-    //     gold positioning is washed out. Mapped 0.5 fixed anchors + 0.5 rolling 5y percentile
-    //     (the pure fixed map mislabels QE eras like 2019-21; the blend keeps ranks stable).
-    //   * 12M price trend (ROC252): weak alone (mildly negative within pre-2022 eras) but adds
-    //     robustness as a 0.25 sleeve.
-    //   * Fed cycle (DGS2 63-obs change, falling = easing = bullish): flat pre-2019, IC -0.24
-    //     (right sign) since. Small 0.20 sleeve.
-    // Composite v2: IC +0.29 train [CI +0.04,+0.47], +0.38 test [CI +0.20,+0.57], +0.33 full
-    // [CI +0.17,+0.49]; positive in all four eras at both horizons. Kept OUT, with measured
-    // reasons: USD Δ (test IC +0.11 wrong-signed vs its bullish orientation), inflation Δ
-    // (IC ≈ -0.14 BOTH halves — rising breakevens preceded weaker gold), ROC60 (~0.00), and
-    // CB demand (sign flips: -0.31 train / +0.33 test — structural level, not a timing signal;
-    // it stays in the spot index).
-    private const val W_FWD_REAL_RATE = 0.55f
-    private const val W_FWD_TREND    = 0.25f
+    // Rebuilt 2026-12; every number is in research/FORWARD_V3_2026-12-25.md. v2 put 0.55 on the LEVEL
+    // of the 10y real yield, high = bullish. That was fitted on 2005-2026 and failed both later checks:
+    //   * 1976-2004, history no earlier work here had looked at: no skill, and the level's sign flips.
+    //   * 2026 itself: it never read below 66 while GLD fell from 495.90 to 332.44.
+    // v3 leads with price trend, the strongest part that kept its sign in both halves, and keeps the
+    // level as a small sleeve. IC vs next-63-day gold, 1976-2004 / 2005-2026: +0.23 / +0.24
+    // (v2: -0.11 / +0.30). It is weaker than v2 on v2's own sample, and it does not call tops: in 2026
+    // it turned NEUTRAL in May and BEARISH in September, with GLD 13% and 19% below its January high.
+    private const val W_FWD_TREND    = 0.55f
     private const val W_FWD_FED      = 0.20f
+    private const val W_FWD_RY_DIR   = 0.15f
+    private const val W_FWD_RY_LEVEL = 0.10f
 
-    private fun computeForwardSignal(inputs: Inputs): Triple<Float, String, List<GoldComponentScore>> {
-        val c1 = scoreRealRateRegime(inputs.realYield)
-        val c2 = scoreTrend12M(inputs.gldCandles.map { it.close })
-        val c3 = scoreFedCycle(inputs.dgs2)
-        val components = listOf(c1, c2, c3)
-        val weights    = listOf(W_FWD_REAL_RATE, W_FWD_TREND, W_FWD_FED)
+    private class Forward(val score: Float, val components: List<GoldComponentScore>, val outlook: ForwardOutlook?)
+
+    private fun computeForwardSignal(inputs: Inputs): Forward {
+        val closes = inputs.gldCandles.map { it.close }
+        val trend = scorePriceTrend(closes)
+        val weighted = listOf(
+            trend to W_FWD_TREND,
+            scoreFedCycle(inputs.dgs2) to W_FWD_FED,
+            scoreRealYieldDirection(inputs.realYield) to W_FWD_RY_DIR,
+            scoreRealYieldLevel(inputs.realYield) to W_FWD_RY_LEVEL,
+        )
         var wSum = 0f; var wTotal = 0f
-        for ((comp, w) in components.zip(weights)) {
+        for ((comp, w) in weighted) {
             if (comp.available) { wSum += comp.score * w; wTotal += w }
         }
         val score = if (wTotal > 0f) wSum / wTotal else 50f
-        return Triple(score, toLabel(score), components)
+        return Forward(score, weighted.map { it.first }, if (trend.available) forwardOutlook(closes, score) else null)
     }
 
-    // DFII10 level -> 3-6M gold score, HIGH yields = bullish (rate-cut runway + washed-out
-    // positioning). Anchors span the 2003-2026 DFII10 range (-1.2%..3.2%).
-    private val RY_REGIME_ANCHORS = listOf(
-        -1.0 to 12f, -0.5 to 22f, 0.0 to 32f, 0.5 to 42f, 1.0 to 52f,
-        1.5 to 62f, 2.0 to 74f, 2.5 to 86f, 3.0 to 92f,
-    )
+    // The odds were measured on 1976-2026 outcomes, then half the fitted slope was kept because that
+    // scored best out of sample. So the whole 0-100 score only spans about 33% to 73%, and the scores
+    // seen since 1976 (21 to 76) about 42% to 64%.
+    private const val OUTLOOK_DAYS   = 63
+    private const val ODDS_INTERCEPT = 0.148
+    private const val ODDS_SLOPE     = 0.168    // per 10 score points from 50
+    private const val PROBIT_PER_LOGIT = 0.625  // probit(p) / logit(p) for odds in that span
+    private const val RANGE_80 = 1.25           // held 77-84% of closes in every era 1976-2026
 
-    // 12M price ROC (%) -> score. Deliberately flat-ish: trend is the diversifying sleeve.
-    private val TREND_ANCHORS = listOf(
+    /** The score as odds of a higher GLD close in 63 trading days, plus the 80% range for that close. */
+    private fun forwardOutlook(closes: List<Double>, score: Float): ForwardOutlook {
+        val logit = ODDS_INTERCEPT + ODDS_SLOPE * (score - 50.0) / 10.0
+        val returns = closes.zipWithNext { a, b -> ln(b / a) }
+        val fast = returns.drop(1).fold(returns.first() * returns.first()) { v, r -> 0.97 * v + 0.03 * r * r }
+        val slow = returns.takeLast(252).sumOf { it * it } / 252
+        val sigma = sqrt(OUTLOOK_DAYS * (fast + slow) / 2)
+        val mid = PROBIT_PER_LOGIT * logit * sigma
+        return ForwardOutlook(
+            upPct = (100.0 / (1.0 + exp(-logit))).roundToInt(),
+            low = closes.last() * exp(mid - RANGE_80 * sigma),
+            high = closes.last() * exp(mid + RANGE_80 * sigma),
+        )
+    }
+
+    private val ROC_12M_ANCHORS = listOf(
         -25.0 to 15f, -10.0 to 30f, 0.0 to 45f, 10.0 to 58f,
         20.0 to 70f, 35.0 to 82f, 50.0 to 90f,
+    )
+    private val VS_200D_ANCHORS = listOf(
+        -15.0 to 12f, -7.0 to 28f, 0.0 to 47f, 5.0 to 60f, 12.0 to 75f, 20.0 to 85f,
+    )
+    private val VS_HIGH_ANCHORS = listOf(
+        -30.0 to 10f, -20.0 to 22f, -10.0 to 42f, -5.0 to 58f, -1.0 to 74f, 0.0 to 80f,
     )
 
     // DGS2 3M change (pct pts) -> score, FALLING 2y yields (easing) = bullish.
@@ -354,58 +373,80 @@ object GoldIndexEngine {
         -2.0 to 90f, -1.0 to 75f, -0.25 to 60f, 0.25 to 50f, 1.0 to 35f, 2.0 to 15f,
     )
 
-    /** Real-rate regime: 0.5 × fixed level anchors + 0.5 × rolling 5y percentile of DFII10.
-     *  The percentile half needs >= 504 obs (2y) to be meaningful; below that, fixed-only. */
-    private fun scoreRealRateRegime(obs: List<FredObs>): GoldComponentScore {
-        if (obs.size < 5) return GoldComponentScore(
-            name = "Real-Rate Regime", score = 50f, label = "N/A",
-            detail = "No FRED data — pull to refresh", available = false, keyRequired = true,
-        )
-        val vals = obs.map { it.value }
-        val current = vals.last()
-        val fixed = piecewise(current, RY_REGIME_ANCHORS)
-        val window = vals.takeLast(minOf(vals.size, 1260))
-        val score = if (window.size >= 504) {
-            0.5f * fixed + 0.5f * directPct(current, window) * 100f
-        } else fixed
-        val pctNote = if (window.size >= 504)
-            " · ${(directPct(current, window) * 100).roundToInt()}th pct (5y)" else ""
-        val stance = if (current >= 1.5) "restrictive → cut runway (Bullish)"
-                     else if (current <= 0.0) "easy money already in (Bearish)" else "mid-cycle"
-        return GoldComponentScore(
-            name = "Real-Rate Regime", score = score, label = toLabel(score),
-            detail = "${formatDecimals(current, 2)}%$pctNote  $stance",
-        )
-    }
+    // DFII10 6M change (pct pts) -> score, falling = bullish.
+    private val RY_DIRECTION_ANCHORS = listOf(
+        -1.5 to 90f, -0.75 to 75f, -0.2 to 58f, 0.2 to 46f, 0.75 to 28f, 1.5 to 12f,
+    )
 
-    private fun scoreTrend12M(closes: List<Double>): GoldComponentScore {
+    // DFII10 level (%) -> score, HIGH = bullish (room for yields to fall).
+    private val RY_LEVEL_ANCHORS = listOf(
+        -1.0 to 12f, -0.5 to 22f, 0.0 to 32f, 0.5 to 42f, 1.0 to 52f,
+        1.5 to 62f, 2.0 to 74f, 2.5 to 86f, 3.0 to 92f,
+    )
+
+    /**
+     * Where the 50-day average price stands against a year ago, the 200-day average and the 1y high close,
+     * equally weighted. Not the last close: moves of the past few weeks have tended to fade, and using the
+     * average halves the label changes.
+     */
+    private fun scorePriceTrend(closes: List<Double>): GoldComponentScore {
         if (closes.size < 253) return GoldComponentScore(
-            name = "12M Trend", score = 50f, label = "NEUTRAL",
+            name = "Price Trend", score = 50f, label = "N/A",
             detail = "Needs 12 months of price history", available = false,
         )
-        val roc = (closes.last() / closes[closes.size - 253] - 1) * 100
-        val score = piecewise(roc, TREND_ANCHORS)
-        val dir = if (roc > 2.0) "↑ Uptrend" else if (roc < -2.0) "↓ Downtrend" else "→ Flat"
+        val price = closes.takeLast(50).average()
+        val roc12m = (price / closes[closes.size - 253] - 1) * 100
+        val vs200d = (price / closes.takeLast(200).average() - 1) * 100
+        val vsHigh = (price / closes.takeLast(252).max() - 1) * 100
+        val score = (piecewise(roc12m, ROC_12M_ANCHORS) + piecewise(vs200d, VS_200D_ANCHORS) +
+                     piecewise(vsHigh, VS_HIGH_ANCHORS)) / 3
         return GoldComponentScore(
-            name = "12M Trend", score = score, label = toLabel(score),
-            detail = "ROC(252): ${if (roc >= 0) "+" else ""}${formatDecimals(roc, 1)}%  $dir",
+            name = "Price Trend", score = score, label = toForwardLabel(score),
+            detail = "50-day avg: 12M ${signed(roc12m, 1)}% · vs 200-day ${signed(vs200d, 1)}% · vs 1-yr high ${signed(vsHigh, 1)}%",
         )
     }
 
     private fun scoreFedCycle(obs: List<FredObs>): GoldComponentScore {
-        if (obs.size < 60) return GoldComponentScore(
-            name = "Fed Cycle (2Y)", score = 50f, label = "N/A",
-            detail = "No FRED data — pull to refresh", available = false, keyRequired = true,
-        )
+        if (obs.size < 60) return noFredData("Fed Cycle (2Y)")
         val vals = obs.map { it.value }
         val delta = vals.last() - vals[maxOf(0, vals.size - 63)]  // 3M change; fall = easing = bullish
         val score = piecewise(delta, FED_ANCHORS)
         val dir = if (delta < -0.10) "↓ Easing (Bullish)" else if (delta > 0.10) "↑ Tightening (Bearish)" else "→ On hold"
         return GoldComponentScore(
-            name = "Fed Cycle (2Y)", score = score, label = toLabel(score),
-            detail = "${if (delta >= 0) "+" else ""}${formatDecimals(delta, 2)}% (3M)  $dir",
+            name = "Fed Cycle (2Y)", score = score, label = toForwardLabel(score),
+            detail = "${signed(delta, 2)}% (3M)  $dir",
         )
     }
+
+    private fun scoreRealYieldDirection(obs: List<FredObs>): GoldComponentScore {
+        if (obs.size < 127) return noFredData("Real-Yield Direction")
+        val delta = obs.last().value - obs[obs.size - 127].value  // 6M change
+        val score = piecewise(delta, RY_DIRECTION_ANCHORS)
+        val dir = if (delta < -0.10) "↓ Falling (Bullish)" else if (delta > 0.10) "↑ Rising (Bearish)" else "→ Flat"
+        return GoldComponentScore(
+            name = "Real-Yield Direction", score = score, label = toForwardLabel(score),
+            detail = "${signed(delta, 2)}% (6M)  $dir",
+        )
+    }
+
+    private fun scoreRealYieldLevel(obs: List<FredObs>): GoldComponentScore {
+        if (obs.size < 5) return noFredData("Real-Yield Level")
+        val current = obs.last().value
+        val score = piecewise(current, RY_LEVEL_ANCHORS)
+        val stance = if (current >= 1.5) "high → room to fall (Bullish)"
+                     else if (current <= 0.0) "easy money already in (Bearish)" else "mid-range"
+        return GoldComponentScore(
+            name = "Real-Yield Level", score = score, label = toForwardLabel(score),
+            detail = "${formatDecimals(current, 2)}%  $stance",
+        )
+    }
+
+    private fun noFredData(name: String) = GoldComponentScore(
+        name = name, score = 50f, label = "N/A",
+        detail = "No FRED data — pull to refresh", available = false, keyRequired = true,
+    )
+
+    private fun signed(v: Double, decimals: Int) = (if (v >= 0) "+" else "") + formatDecimals(v, decimals)
 
     // ── Historical chart computation (1-year) ────────────────────────────────
 
@@ -576,6 +617,15 @@ object GoldIndexEngine {
     fun toLabel(score: Float) = when {
         score >= 70f -> "BULLISH"
         score >= 45f -> "NEUTRAL"
+        else -> "BEARISH"
+    }
+
+    // The trend-led v3 score rarely passes 70, so BULLISH starts at 60. Next 63 days after each label,
+    // 1976-2026: BULLISH +4.6% (65% up), NEUTRAL +1.8% (54%), BEARISH -0.1% (45%).
+    // It follows the whole number on screen, like the desk brief's engine (aws/brief-feed/gb.py).
+    fun toForwardLabel(score: Float) = when {
+        score.roundToInt() >= 60 -> "BULLISH"
+        score.roundToInt() >= 45 -> "NEUTRAL"
         else -> "BEARISH"
     }
 

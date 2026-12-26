@@ -66,6 +66,14 @@ class DailyRefreshScheduleTest {
         assertEquals("Fri 2026-08-14 18:00", nextSend("2026-08-14 10:00"))
     }
 
+    // ── Holiday skip ──────────────────────────────────────────────────────────
+
+    @Test
+    fun `an exchange holiday is skipped like a weekend`() {
+        assertEquals("Mon 2026-12-28 18:00", nextSend("2026-12-24 18:30"))   // Christmas Day is a Friday
+        assertEquals("Tue 2026-09-08 18:00", nextSend("2026-09-07 09:00"))   // Labor Day
+    }
+
     // ── Daylight saving ───────────────────────────────────────────────────────
 
     @Test

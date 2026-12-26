@@ -13,6 +13,7 @@ import com.sun.aurum.R
 import com.sun.aurum.data.DataRepository
 import com.sun.aurum.data.GoogleAuthManager
 import com.sun.aurum.data.SecurePrefs
+import com.sun.aurum.domain.MarketCalendar
 import com.sun.aurum.model.SymbolState
 import com.sun.aurum.model.withBrief
 import com.sun.aurum.network.FredFeedClient
@@ -20,6 +21,7 @@ import com.sun.aurum.report.GoldReportContent
 import com.sun.aurum.report.GoldReportPdf
 import com.sun.aurum.report.ReportActionActivity
 import java.io.File
+import java.text.SimpleDateFormat
 import java.util.*
 import java.util.concurrent.TimeUnit
 
@@ -56,7 +58,7 @@ class DailyRefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
         val gold = GoldReportContent.GOLD
         var brief = repo.loadBrief(gold)
         if (prefs.geminiApiKey.isNotBlank() && brief?.ownKeyFresh != true) {
-            brief = repo.refreshBriefWithOwnKey(gold, prefs.geminiApiKey, states[gold]?.quote) ?: brief
+            brief = repo.refreshBriefWithOwnKey(gold, prefs.geminiApiKey, states[gold]) ?: brief
         }
         states[gold] = (states[gold] ?: SymbolState(gold)).withBrief(
             brief        = brief?.result,
@@ -153,8 +155,8 @@ class DailyRefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
         private const val RC_SHARE = 3
 
         /**
-         * The next weekday 6 PM ET at or after [nowMs]. Kept pure — and separate from [schedule] —
-         * so the weekend roll and the ET/DST arithmetic are unit-testable without WorkManager.
+         * 6 PM ET on the next trading day at or after [nowMs]. Kept pure — and separate from [schedule] —
+         * so the weekend and holiday roll and the ET/DST arithmetic are unit-testable without WorkManager.
          */
         internal fun nextSendTimeMs(nowMs: Long): Long {
             val zone = TimeZone.getTimeZone("America/New_York")
@@ -164,11 +166,10 @@ class DailyRefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
                 set(Calendar.HOUR_OF_DAY, SEND_HOUR_ET); set(Calendar.MINUTE, 0)
                 set(Calendar.SECOND, 0);                 set(Calendar.MILLISECOND, 0)
                 if (before(now)) add(Calendar.DAY_OF_YEAR, 1)
-                // Saturday and Sunday close no US session, so a weekend send would just repeat
-                // Friday's report under a weekend date. Roll forward to Monday instead.
-                while (get(Calendar.DAY_OF_WEEK).let { it == Calendar.SATURDAY || it == Calendar.SUNDAY }) {
-                    add(Calendar.DAY_OF_YEAR, 1)
-                }
+                // A weekend or an exchange holiday closes no US session, so a send would just repeat
+                // the previous report under a new date. Roll forward to the next trading day.
+                val isoDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = zone }
+                while (!MarketCalendar.isSession(isoDate.format(time))) add(Calendar.DAY_OF_YEAR, 1)
             }.timeInMillis
         }
 

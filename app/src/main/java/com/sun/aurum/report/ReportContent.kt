@@ -183,16 +183,17 @@ object GoldReportContent {
             value   = "${round(report.forwardScore)} / 100",
             label   = report.forwardLabel,
             band    = bandOf(report.forwardLabel),
-            caption = "Where the macro backdrop points over the next quarter or two: 0.55 real-rate " +
-                      "regime + 0.25 twelve-month trend + 0.20 Fed cycle. A different question from " +
-                      "today's conditions above — the two can disagree.",
+            caption = "Where gold's trend and the rate backdrop point over the next quarter or two: " +
+                      "0.55 price trend + 0.20 Fed cycle + 0.15 real-yield direction + 0.10 real-yield " +
+                      "level. A different question from today's conditions above — the two can disagree.",
         )
-        // research/VALIDATION_2026-07-10.md §5 — stretched spot conditions systematically degrade
-        // forward outcomes, so carry the app's caution chip into the PDF. Informational, never an
-        // override of the label.
+        report.forwardOutlook?.let { blocks += Block.Para(it.text) }
+        // Gold did worse than usual after HOT readings, whatever the forward label said
+        // (research/FORWARD_V3_2026-12-25.md §2), so the PDF carries the app's caution too. It
+        // informs; it never overrides the label.
         if (report.compositeScore >= 70f) {
             blocks += Block.Note(
-                "Conditions stretched: after HOT readings gold averaged −0.3% over 3M (47% up) vs +3.2% base.",
+                "Conditions stretched: since 2005, gold was higher three months after a HOT reading 44% of the time, against 62% for all days.",
                 Band.MID,
             )
         }
