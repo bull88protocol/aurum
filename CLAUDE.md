@@ -6,16 +6,21 @@ tab (what real yields and the dollar did to gold over the last 20 trading days; 
 Dollar / DXY HMAI tab, see below). No backend; runs on-device. Since v2.5.0 the
 6 PM ET weekday report is delivered as a **PDF straight from the notification** — see `app/report/`.
 
-> **Forward Signal v2 (2026-07, ships in v2.1.0):** the 3-6M outlook was rebuilt after a full
-> backtest vs real 2005-2026 history — now 0.55 Real-Rate Regime (DFII10 level, HIGH = bullish)
-> + 0.25 12M Trend + 0.20 Fed Cycle (DGS2 Δ); needs FRED DGS2 + a 6y DFII10 fetch (wired in
-> DataRepository). The old delta-based signal measured IC ≈ −0.05 (its BEARISH months out-returned
-> its BULLISH ones); v2 measures IC +0.30/+0.38 train/test. The spot index was validated as a
-> *nowcast* and deliberately left unchanged. Methodology, numbers and reproduction:
-> **`research/README.md`**. Independently re-audited 2026-07-10 vs fresh LBMA data — all claims
-> reproduced, no math changes; v2.2.0 ships the audit's two adjustments (CB 2025 fallback 863 t,
-> spot-HOT caution chip). See **`research/VALIDATION_2026-07-10.md`** (incl. live watch-item:
-> v2 stayed BULLISH through the 2026 −24% crash).
+> **Forward Signal v3 (2026-12-25, branch `feat/forward-signal-v3`, not released):** v2 was tested on 1976-2026 and
+> replaced. Its main part, the *level* of real yields, points the wrong way before 2005, and in 2026 it never went below 66
+> while GLD fell a third. v3 = 0.55 price trend + 0.20 Fed cycle (DGS2 Δ) + 0.15 real-yield direction + 0.10 real-yield level;
+> BULLISH from 60, NEUTRAL from 45. The trend is read from the 50-day average price, so one sharp week hardly moves the score.
+> Its 3-month IC is +0.23 (1976-2004) and +0.24 (2005-2026), against v2's −0.11 and +0.30:
+> steadier, not better in every period. The card also shows the 3-month chance of a higher close and an 80% price range. The
+> ranges are reliable; the direction is barely predictable, and BEARISH means "no tailwind", not "sell". The spot index is a
+> *nowcast* and is unchanged. Method, numbers and limits: **`research/FORWARD_V3_2026-12-25.md`**. v2's history:
+> `research/README.md` and `research/VALIDATION_2026-07-10.md`.
+
+> **Desk brief engine (live since 2026-12-25):** a Claude scheduled task writes the gold brief behind the AI Brief tab, at
+> 9 AM and 6 PM ET. Its score used to be set by hand and mostly followed the past week's price. Code (`aws/brief-feed/gb.py`)
+> now makes the numbers, tables and forecast with the app's own formula. The writer explains them and may tilt the score by up
+> to 10 points. Every session's forecast is logged and graded. **The task runs the copy in its own database, not the file in
+> this repo**; how to update it: `aws/README.md`, "Where the analysis comes from".
 
 > **20-Day Drivers + hosted FRED feed (2026-09-16; app code on `feat/20-day-drivers`, ships as v2.8.0;
 > the feed workflow is live on `master` and publishing since 2026-09-17):**
@@ -61,62 +66,58 @@ and show them **all** of it, most-actionable first, with a one-line status on th
 Do not improvise a list from git log — that section is the maintained answer. Verify anything
 time-sensitive (Play status, whether a build is stale) before repeating it.
 
-## ▶ Release in flight — v2.9.2 submitted 2026-09-28, awaiting review
-**v2.9.2 / versionCode 19 was submitted to Google Play on 2026-09-28.** AAB
+## ▶ Release status — v2.9.2 is live, nothing is in review
+**v2.9.2 / versionCode 19 went live on 2026-09-28**, the day it was submitted (the public Play page showed
+2.9.2, updated Sep 28, when checked on 2026-12-25). AAB
 `08724d7bffbb1081e1dd72adc765caf7bbdfdaa4cdf50e9a5ce1251c791f9ece`. It carries one fix: the AI
 Brief and News tabs took every downward drag as a pull-to-refresh, so you could not scroll back
 up. Verified on a Pixel 11 before submitting, both directions.
 
-**v2.9.1 / versionCode 18 is live** (submitted and released the same day, 2026-09-28) and has that
-scroll bug in it. **v2.9.0 / versionCode 17** is the release before it. 17, 18 and 19 are all
-claimed.
+**v2.9.1 / versionCode 18** (released the same day) had that scroll bug in it, and **v2.9.0 /
+versionCode 17** came before it. 17, 18 and 19 are all claimed: the next release is 20.
 
-This app's review times, since it keeps coming up: 2.9.1 same day, 2.9.0 next day, 2.6.0 next day.
+This app's review times, since it keeps coming up: 2.9.2 and 2.9.1 same day, 2.9.0 next day, 2.6.0 next day.
 Fast is normal here, never guaranteed.
 
-### ▶ Pick up here (2026-09-28 evening)
+### ▶ Pick up here (2026-12-25)
 
-Everything is committed, pushed and deployed. Nothing is half-done. Two things are simply waiting.
+The forward signal, the desk brief and the feed were reworked on branch `feat/forward-signal-v3` (pushed, not merged).
 
-**1. Confirm v2.9.2 cleared review.** Play Console → Production. Nothing to do if it did.
+| Piece | State |
+|---|---|
+| Desk brief: engine 2.4 and new instructions | live since the December 25 evening edition; the first forecast with the 50-day trend comes from the December 28 close |
+| Feed: holiday calendar, computed score, winter schedule | **deployed 2026-12-25**; a test run published that evening's desk brief |
+| Central-bank data for Q3 2026 (321.2 t) | on `master` since 2026-12-25; installed apps pick it up within a week |
+| App: Forward Signal v3, holiday calendar | on the branch and tested, **not released**; the forward card was checked on an emulator (Android 9), not on a real phone |
 
-**2. The first fully unattended feed day is 2026-09-29.** Every Deep Research pickup so far has
-been a forced `aws lambda invoke`; the 18:45 ET run on the 29th is the first one nobody triggers.
-Check after ~19:00 ET:
+**1. Release the app** (open item 0). Until then installed apps show the old Forward Signal, about 67 and NEUTRAL, next to a brief
+that says BEARISH, and they still send a report on exchange holidays (the next one is January 1).
+
+**2. Check the feed after its first scheduled evening run,** December 26. **Good** is `analysis_source: deep-research` after about
+19:00 ET in winter, 20:00 in summer:
 
 ```bash
 git fetch origin brief-data && git show FETCH_HEAD:brief_daily.json \
   | python3 -m json.tool | grep -E 'analysis_source|generated_utc|"sig"'
+aws logs tail /aws/lambda/aurum-brief-feed --region us-east-1 --since 24h   # says why, in one line
 ```
 
-**Good** is `analysis_source: deep-research` and a `generated_utc` from that evening. `rss` means
-the report was not picked up, and the log says why in one line:
+**3. Read the two briefs of Monday, December 28.** They are the first to read every price and yield page with the new
+instructions. All rows of the pinned table should be ✅, or say which page failed. The evening score should be near 35, up from 33:
+that step comes from the 50-day trend, not from the market.
 
-```bash
-aws logs tail /aws/lambda/aurum-brief-feed --region us-east-1 --since 24h
-```
-
-The likely reasons, in order: nothing named `Gold Brief 2026-09-29` in the folder (Gemini's
-scheduled action did not write one — **still the one unverified link in the chain**); the doc lost
-its link-sharing; or Docs mangled the JSON a third new way, which
-`python3 aws/brief-feed/check_doc.py <id>` will show.
-
-Also worth a glance that day: the FRED feed should now stay current. It was two business days
-behind Treasury on the 28th, which is why it moved to Lambda.
-
-## Open items (nothing here is blocking; reviewed 2026-09-23)
+## Open items (nothing here is blocking; reviewed 2026-12-25)
 
 The maintained answer to "what is pending". Ordered by what actually matters. Keep it current —
 when an item is done, delete it rather than leaving it ticked.
 
-0. **Confirm the first unattended feed run**, 2026-09-29 after 19:00 ET — see §Pick up here for
-   the commands and what the failure modes look like. Every pickup so far has been forced.
-1. **Confirm v2.9.2 cleared review** (submitted 2026-09-28). Nothing to do if it did.
+0. **Release Forward Signal v3** as the next app version (versionCode 20). Before building: look at the forward card on a real
+   phone, decide the report time (item 2), and retake the screenshot that shows the forward card (item 9).
 2. **The daily PDF misses the deep analysis.** The app's report worker fires at 18:00 ET, the
-   Deep Research report is written ~18:20, the feed picks it up at 18:45. So the tabs get the
-   deep sections and the PDF does not. Closing it needs an earlier report or a later worker, and
-   the worker time is compiled into the shipped app — so it is a v2.9.2 decision, not config.
-3. **Watch Play vitals for v2.9.0**, live since 2026-09-25, and v2.9.1 once it lands. Two reasons it is worth a look
+   evening desk brief is written ~18:15, the feed picks it up at 18:45 in winter and 19:45 in summer.
+   So the PDF carries the morning's analysis or none. A worker at 20:00 ET would catch it all year.
+   The time is compiled into the app, so decide it with the next release.
+3. **Watch Play vitals for v2.9.0**, live since 2026-09-25, and the two releases of 2026-09-28. Two reasons it is worth a look
    rather than a glance: it restructured `refresh()` into parallel market and brief jobs, and
    refresh is exactly what v2.7.0 was fixing; and 2.7.0, 2.8.0-skipped and 2.9.0 landed close
    enough together that a new signal cannot be cleanly attributed to one of them. **ANR rate
@@ -137,6 +138,8 @@ when an item is done, delete it rather than leaving it ticked.
 8. **Optional: `enableEdgeToEdge()` for Android 8-14.** The only Play recommendation that is
    actually true — see §Play Console recommended actions. Cosmetic, and it disturbs the inset
    handling v2.6.0 fixed, so it wants a device to test on rather than a quick edit.
+8c. **Grade the forward signal, not the news.** The brief logs one forecast per session and prints its track record. Judge v3
+   when 20 separate one-month windows have been graded (about August 2028), or sooner if it does worse than the normal odds.
 9. **Store polish — consciously skipped 2026-09-04, not forgotten.** No screenshot shows the PDF
    report; `store/screenshots/02_*.png` still pictures the v1 forward card (stale since 2.2); the
    live full description was never confirmed against `store/STORE_LISTING.md`; the Play R8
@@ -146,7 +149,7 @@ when an item is done, delete it rather than leaving it ticked.
    parallel with the API 37 work; both touch `shared/build.gradle.kts` and the Kotlin version.
 
 ## Platforms & status
-- **Android** — **live on Google Play production: v2.7.0 / versionCode 15** (confirmed 2026-09-18).
+- **Android** — **live on Google Play production: v2.9.2 / versionCode 19** (confirmed 2026-12-25).
   History: **v2.5.0 / versionCode 13** approved 2026-08-20 (the previous production build was
   v2.0.0 / versionCode 6, so upgrading users jumped five releases).
   **v2.6.0 / versionCode 14 — approved and live on Production 2026-09-04** (submitted 09-03).
@@ -172,7 +175,7 @@ when an item is done, delete it rather than leaving it ticked.
   2026-09-28. `MAX_STALE_HOURS` 12 → 26, the `MODELS` fallback, and the three deep sections on the
   AI Brief tab and in the PDF. Shipped with a scroll bug found straight after release, fixed in
   2.9.2.
-  **v2.9.2 / versionCode 19** — **submitted 2026-09-28, awaiting review.** One fix: pull-to-refresh
+  **v2.9.2 / versionCode 19** — **live on Production**, submitted and released 2026-09-28. One fix: pull-to-refresh
   on the AI Brief and News tabs was eating upward scrolls, because `SwipeRefreshLayout` asks its
   direct child — a `FrameLayout` there — whether the content can scroll up, and a FrameLayout never
   can. Pre-existing; 2.9.1's three new sections made the tab long enough to expose it.
@@ -243,8 +246,8 @@ when an item is done, delete it rather than leaving it ticked.
   `ReportDelivery.kt` opens / shares / saves-to-Downloads, `ReportActionActivity.kt` is the
   invisible notification trampoline.
 - `shared/` — KMP module (added on `ios-port`). `commonMain` now has the **full domain** (`model/`,
-  `domain/gold/` — `GoldIndexEngine` + `GoldDriversEngine`; `domain/hmai/` was deleted with the
-  Dollar tab) and `util/formatDecimals` (expect/actual); deps: kotlinx-datetime.
+  `domain/gold/` — `GoldIndexEngine` + `GoldDriversEngine`, `domain/MarketCalendar` — NYSE holidays by the
+  same rules as `gb.holidays`; `domain/hmai/` was deleted with the Dollar tab) and `util/formatDecimals` (expect/actual); deps: kotlinx-datetime.
   `androidTarget` only for now; iOS targets get enabled on the Mac (Phase 2). The app depends on `:shared`.
 - `.github/workflows/fred-feed.yml` + `.github/fred-feed/build_feed.py` (hosted FRED feed, see below)
 - `.github/workflows/brief-feed.yml` + `.github/brief-feed/` (the AI brief *generator*:
@@ -254,8 +257,9 @@ when an item is done, delete it rather than leaving it ticked.
   IAM role, Lambda and EventBridge rule, idempotent), `README.md` (setup, cost, key handling, and
   the table of what a run publishes when), `brief-feed/` and `fred-feed/` (a `lambda_function.py`
   each), `brief-feed/github_publish.py` (Git Data API, orphan commit — shared by both),
-  `brief-feed/deep_research_prompt.txt` + `DEEP_RESEARCH_PROMPT.md` (the daily Deep Research
-  prompt and the record of eight test runs), `brief-feed/check_report.py` and `check_doc.py`
+  `brief-feed/gb.py` + `test_gb.py` (**the desk brief's engine**, packaged with the feed too),
+  `brief-feed/deep_research_prompt.txt` + `DEEP_RESEARCH_PROMPT.md` (the Gemini prompt that the desk
+  brief replaced, and the record of eight test runs), `brief-feed/check_report.py` and `check_doc.py`
   (verify a report and its doc before trusting either), `brief-feed/sync_latest_report.gs`
   (an Apps Script bridge, now unnecessary — the folder lists without credentials)
 - `data/cb_quarterly.json` (hosted CB feed) · `release-2.0/` (v2.0 docs) · `ios/` (Apple plan) ·
@@ -267,7 +271,7 @@ when an item is done, delete it rather than leaving it ticked.
 ## Build / test the shared module
 ```bash
 ./gradlew :shared:assembleDebug          # build the KMP android artifact
-./gradlew :app:testDebugUnitTest         # 86 tests (still run from :app for now)
+./gradlew :app:testDebugUnitTest         # 103 tests (still run from :app for now)
 ```
 
 ## Branch model
@@ -282,7 +286,7 @@ when an item is done, delete it rather than leaving it ticked.
 ```bash
 source /home/sun/option_android/android_env.sh   # this Linux box only
 ./gradlew :app:assembleDebug                      # debug build
-./gradlew :app:testDebugUnitTest                  # 86 tests (Gold Index 19 + drivers 12 + FRED feed 6 + brief feed 11 + brief JSON 5 + brief merge 6 + report 17 + schedule 8 + research dumps 2)
+./gradlew :app:testDebugUnitTest                  # 103 tests (Gold Index 22 + drivers 12 + FRED feed 6 + brief feed 11 + brief JSON 9 + brief merge 10 + report 18 + schedule 9 + calendar 4 + research dumps 2)
 ./gradlew :app:bundleRelease                       # signed Play AAB (needs keystore.properties)
 ```
 
@@ -312,7 +316,7 @@ handling: **`aws/README.md`**. Deploy: `./aws/deploy.sh brief` or `./aws/deploy.
 
 | | function | schedule (ET) | branch |
 |---|---|---|---|
-| AI brief | `aurum-brief-feed` | 01:45 / 09:45 / 18:45, **daily** | `brief-data` |
+| AI brief | `aurum-brief-feed` | 01:45 / 09:45 / 18:45 in winter, an hour later in summer, **daily** | `brief-data` |
 | FRED | `aurum-fred-feed` | 08:25 / 16:25 / 17:25 / 18:25 / 19:25, **weekdays** | `fred-data` |
 
 - **Why they left GitHub.** Its scheduler fires ~2 of the day's slots, hours late, across two cron
@@ -320,13 +324,13 @@ handling: **`aws/README.md`**. Deploy: `./aws/deploy.sh brief` or `./aws/deploy.
   slots — and the published feed was **two business days behind Treasury's own numbers**, so every
   install's Gold Index was scoring stale yields while the app looked healthy. Moving it to Lambda
   advanced the feed a full day within one invocation. See [[aurum-github-cron-unreliable]].
-- **What a run does, in order:** RSS (~190 headlines, free, no key) → look for a Deep Research
-  report → Gemini. The report is looked up *before* Gemini so an outage has a fallback.
-- **Three outcomes**, and `analysis_source` in the feed always says which: `deep-research` (report
-  applies), `rss` (none does), `deep-research-only` (Gemini down but a report applies — its
-  analysis plus bare RSS headlines, no summaries). Gemini down with no report publishes nothing
-  and the last good feed stays.
-- **The Deep Research report** comes from a **link-shared Drive folder** (`DEEP_RESEARCH_FOLDER_ID`),
+- **What a run does, in order:** RSS (~190 headlines, free, no key) → look for the desk brief ("deep
+  research" in the code) → Gemini. The brief is looked up *before* Gemini so an outage has a fallback.
+- **Three outcomes**, and `analysis_source` in the feed always says which: `deep-research` (a desk
+  brief applies), `rss` (none does: Gemini explains a score that `gb.py` computed), `deep-research-only`
+  (Gemini down but a desk brief applies — its analysis plus bare RSS headlines, no summaries). Gemini
+  down with no desk brief publishes nothing and the last good feed stays.
+- **The desk brief** comes from a **link-shared Drive folder** (`DEEP_RESEARCH_FOLDER_ID`),
   which lists through `embeddedfolderview` with **no credentials** — no Drive API, no OAuth, no
   Apps Script. Matches `Gold Brief <YYYY-MM-DD>` exactly, falling back to the newest dated report
   so yesterday's carries into this morning; `fetch_deep_research`'s `lsl` check then decides
@@ -421,6 +425,7 @@ Feature-branch job (`api-37`); do not start it while a release is in review.
 - `release-2.0/RESUME.md` (v2.0 handoff) · `release-2.0/CHANGELOG.md` · `release-2.0/NEXT_RELEASE_PLAN.md`
 - `release-2.9/RELEASE_NOTES.md` (hosted AI brief, code complete) ·
   `release-2.8/RELEASE_NOTES.md` (next release, built) · `release-2.7/RELEASE_NOTES.md` (live) · `release-2.6/RELEASE_NOTES.md`
+- `research/FORWARD_V3_2026-12-25.md` (Forward Signal v3 and the desk brief: tests, results, limits)
 - `research/DRIVERS_20D_2026-09-16.md` (20 Days tab: why it is a nowcast, the shipped spec, parity)
 - `api-37/API_37_UPGRADE_PLAN.md` (next forced Android work — AGP 9 / Gradle 9 / Kotlin 2)
 - `TESTING.md` (tester onboarding) · `README.md` · `PRIVACY.md` · `TERMS.md`
